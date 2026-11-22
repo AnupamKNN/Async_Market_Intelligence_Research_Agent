@@ -12,6 +12,7 @@ from market_intelligence.api.v1.endpoints.auth import router as auth_router
 from market_intelligence.api.v1.endpoints.conversations import (
     router as conversations_router,
 )
+from market_intelligence.api.v1.endpoints.datasets import router as datasets_router
 from market_intelligence.api.v1.endpoints.research import router as research_router
 from market_intelligence.api.v1.endpoints.sentiment import router as sentiment_router
 from market_intelligence.cache.client import (
@@ -199,5 +200,10 @@ app.include_router(
 
 app.include_router(
     conversations_router,
+    prefix="/api/v1",
+)
+
+app.include_router(
+    datasets_router,
     prefix="/api/v1",
 )

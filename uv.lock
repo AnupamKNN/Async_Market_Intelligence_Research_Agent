@@ -1630,10 +1630,12 @@ dependencies = [
     { name = "langchain-openai" },
     { name = "langchain-redis" },
     { name = "langgraph" },
+    { name = "openpyxl" },
     { name = "pwdlib", extra = ["argon2"] },
     { name = "pydantic" },
     { name = "pydantic-settings" },
     { name = "python-dotenv" },
+    { name = "python-multipart" },
     { name = "redis", extra = ["hiredis"] },
 ]
 
@@ -1641,7 +1643,6 @@ dependencies = [
 data = [
     { name = "asyncpg" },
     { name = "numpy" },
-    { name = "openpyxl" },
     { name = "pandas" },
     { name = "ucimlrepo" },
 ]
@@ -1679,10 +1680,12 @@ requires-dist = [
     { name = "langchain-openai", specifier = ">=1.7.4" },
     { name = "langchain-redis", specifier = ">=0.2.6" },
     { name = "langgraph", specifier = ">=1.2.20" },
+    { name = "openpyxl", specifier = ">=3.1.5" },
     { name = "pwdlib", extras = ["argon2"], specifier = ">=0.4.0" },
     { name = "pydantic", specifier = ">=2.14.2" },
     { name = "pydantic-settings", specifier = ">=2.16.2" },
     { name = "python-dotenv", specifier = ">=1.2.4" },
+    { name = "python-multipart", specifier = ">=0.0.20" },
     { name = "redis", extras = ["hiredis"], specifier = ">=8.1,<9" },
 ]
 
@@ -1690,7 +1693,6 @@ requires-dist = [
 data = [
     { name = "asyncpg", specifier = ">=0.32.0" },
     { name = "numpy", specifier = ">=2.5.4" },
-    { name = "openpyxl", specifier = ">=3.1.5" },
     { name = "pandas", specifier = ">=3.1.1" },
     { name = "ucimlrepo", specifier = ">=0.0.7" },
 ]
