@@ -199,3 +199,67 @@ async def create_dataset_record(
             )
 
     return dataset
+
+
+async def get_dataset_columns(
+    pool: asyncpg.Pool,
+    dataset_id: UUID,
+    user_id: UUID,
+) -> list[asyncpg.Record]:
+    """Return ordered column metadata for a ready dataset owned by the user."""
+
+    return await pool.fetch(
+        """
+        SELECT
+            dc.ordinal_position,
+            dc.column_name,
+            dc.normalized_name,
+            dc.inferred_type,
+            dc.null_count,
+            dc.distinct_count,
+            dc.column_metadata
+        FROM dataset_columns AS dc
+        INNER JOIN datasets AS d
+            ON d.id = dc.dataset_id
+        WHERE dc.dataset_id = $1
+          AND d.user_id = $2
+          AND d.status = 'ready'
+        ORDER BY dc.ordinal_position
+        """,
+        dataset_id,
+        user_id,
+    )
+
+
+async def get_ready_dataset_for_user(
+    pool: asyncpg.Pool,
+    dataset_id: UUID,
+    user_id: UUID,
+) -> asyncpg.Record | None:
+    """Return a ready dataset only when it belongs to the specified user."""
+
+    return await pool.fetchrow(
+        """
+        SELECT
+            id,
+            user_id,
+            status,
+            name,
+            original_filename,
+            storage_key,
+            file_format,
+            mime_type,
+            file_size_bytes,
+            checksum_sha256,
+            row_count,
+            column_count,
+            schema_metadata,
+            created_at
+        FROM datasets
+        WHERE id = $1
+          AND user_id = $2
+          AND status = 'ready'
+        """,
+        dataset_id,
+        user_id,
+    )

@@ -20,7 +20,6 @@ from market_intelligence.ingestion.dataset_parser import (
     profile_dataset_file,
 )
 
-
 CHUNK_SIZE = 1024 * 1024
 
 MIME_TYPES = {
@@ -37,6 +36,10 @@ class DatasetUploadError(ValueError):
 
 class DatasetTooLargeError(DatasetUploadError):
     """Raised when an upload exceeds the configured file-size limit."""
+
+
+class DatasetIntegrityError(DatasetUploadError):
+    """Raised when a registered dataset file fails integrity validation."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,6 +93,84 @@ def _resolve_storage_path(
         raise ValueError("Dataset storage path escapes the configured directory.")
 
     return resolved_path
+
+
+def _verify_registered_dataset_file(
+    dataset_record: asyncpg.Record | dict,
+    *,
+    expected_user_id: UUID,
+    settings: Settings,
+) -> Path:
+    """Resolve a registered file and verify its owner, size and checksum."""
+
+    if dataset_record["user_id"] != expected_user_id:
+        raise DatasetIntegrityError("Dataset ownership validation failed.")
+
+    file_format = dataset_record["file_format"]
+
+    if file_format not in MIME_TYPES:
+        raise DatasetIntegrityError("The registered dataset format is invalid.")
+
+    try:
+        path = _resolve_storage_path(
+            settings,
+            dataset_record["storage_key"],
+        )
+    except (ValueError, OSError) as exc:
+        raise DatasetIntegrityError("The registered dataset storage location is invalid.") from exc
+
+    try:
+        if not path.is_file():
+            raise DatasetIntegrityError("The registered dataset file is missing.")
+
+        expected_size = int(dataset_record["file_size_bytes"])
+        actual_size = path.stat().st_size
+
+        if actual_size != expected_size:
+            raise DatasetIntegrityError(
+                "The stored dataset size does not match its registered metadata."
+            )
+
+        expected_checksum = str(dataset_record["checksum_sha256"]).strip().lower()
+
+        if len(expected_checksum) != 64 or any(
+            character not in "0123456789abcdef" for character in expected_checksum
+        ):
+            raise DatasetIntegrityError("The registered dataset checksum is invalid.")
+
+        checksum = hashlib.sha256()
+
+        with path.open("rb") as source:
+            while chunk := source.read(CHUNK_SIZE):
+                checksum.update(chunk)
+
+        if checksum.hexdigest() != expected_checksum:
+            raise DatasetIntegrityError(
+                "The stored dataset checksum does not match its registered metadata."
+            )
+
+    except DatasetIntegrityError:
+        raise
+    except OSError as exc:
+        raise DatasetIntegrityError("Unable to verify the registered dataset file.") from exc
+
+    return path
+
+
+async def resolve_registered_dataset_file(
+    dataset_record: asyncpg.Record | dict,
+    *,
+    expected_user_id: UUID,
+    settings: Settings,
+) -> Path:
+    """Verify a registered dataset file without blocking the event loop."""
+
+    return await asyncio.to_thread(
+        _verify_registered_dataset_file,
+        dataset_record,
+        expected_user_id=expected_user_id,
+        settings=settings,
+    )
 
 
 async def store_dataset_upload(

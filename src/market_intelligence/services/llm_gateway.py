@@ -19,6 +19,7 @@ def create_chat_model(
     model: str,
     temperature: float = 0.0,
     max_completion_tokens: int | None = None,
+    reasoning: bool | str | None = None,
 ) -> BaseChatModel:
     """Create a provider-specific LangChain chat model."""
 
@@ -35,6 +36,7 @@ def create_chat_model(
             base_url=settings.ollama_base_url.rstrip("/"),
             temperature=temperature,
             num_predict=max_completion_tokens,
+            reasoning=reasoning,
         )
 
     # Groq: direct Groq API connection.

@@ -104,6 +104,113 @@ def test_authenticated_user_can_submit_research(
     assert str(created["conversation_id"]) == response_data["conversation_id"]
     assert created["title"] == "Sales trends"
 
+def test_authenticated_user_can_retrieve_completed_research_with_uploaded_dataset_analytics(
+    client: TestClient,
+    authenticated_session,
+    monkeypatch,
+):
+    """Completed research returns uploaded dataset analytics without private context."""
+
+    user_id, _ = authenticated_session
+    job_id = uuid4()
+    dataset_id = uuid4()
+    private_path = "/private/datasets/private_sales.csv"
+
+    result = {
+        "report": (
+            "# Market Intelligence Research Report\n\n"
+            "## Uploaded dataset analytics\n\n"
+            "| Region | Total Sales |\n"
+            "|---|---:|\n"
+            "| North | 15.75 |"
+        ),
+        "uploaded_dataset_analytics_plan": {
+            "group_by": ["region"],
+            "aggregations": [
+                {
+                    "name": "total_sales",
+                    "operation": "sum",
+                    "column": "sales_amount",
+                }
+            ],
+            "limit": 100,
+            "rationale": "Compare total sales by region.",
+        },
+        "uploaded_dataset_analytics": {
+            "status": "completed",
+            "source_rows": 3,
+            "matched_rows": 3,
+            "group_count": 2,
+            "returned_group_count": 2,
+            "results": [
+                {
+                    "region": "North",
+                    "total_sales": "15.75",
+                },
+                {
+                    "region": "South",
+                    "total_sales": "7.25",
+                },
+            ],
+        },
+        "uploaded_dataset_analytics_status": "completed",
+        "errors": [],
+    }
+
+    async def fake_get_job(pool, requested_job_id, owner_id):
+        assert requested_job_id == job_id
+        assert owner_id == user_id
+
+        return {
+            "job_id": job_id,
+            "question": "Compare total sales by region.",
+            "status": "completed",
+            "created_at": datetime.now(UTC),
+            "started_at": datetime.now(UTC),
+            "completed_at": datetime.now(UTC),
+            "result": result,
+            "error": None,
+        }
+
+    monkeypatch.setattr(
+        research_endpoint,
+        "get_research_job_for_user",
+        fake_get_job,
+    )
+
+    response = client.get(
+        f"/api/v1/research/jobs/{job_id}",
+    )
+
+    assert response.status_code == 200, response.text
+
+    response_data = response.json()
+
+    assert response_data["job_id"] == str(job_id)
+    assert response_data["status"] == "completed"
+
+    returned_result = response_data["result"]
+
+    assert returned_result["report"] == result["report"]
+
+    assert (
+        returned_result["uploaded_dataset_analytics_plan"]
+        == result["uploaded_dataset_analytics_plan"]
+    )
+
+    assert (
+        returned_result["uploaded_dataset_analytics"]
+        == result["uploaded_dataset_analytics"]
+    )
+
+    assert (
+        returned_result["uploaded_dataset_analytics_status"]
+        == "completed"
+    )
+
+    # Private execution context must never appear in the API response.
+    assert str(dataset_id) not in response.text
+    assert private_path not in response.text
 
 def test_sse_resumes_after_last_event_id_and_recovers_completion(
     client: TestClient,
@@ -655,3 +762,491 @@ def test_deleting_conversation_with_running_jobs_returns_409(
     )
 
     assert response.status_code == 409
+
+
+def test_authenticated_user_can_submit_research_with_owned_dataset(
+    client: TestClient,
+    authenticated_session,
+    monkeypatch,
+):
+    user_id, csrf_token = authenticated_session
+    dataset_id = uuid4()
+    created = {}
+
+    async def fake_get_dataset(pool, requested_dataset_id, owner_id):
+        assert requested_dataset_id == dataset_id
+        assert owner_id == user_id
+
+        return {
+            "id": dataset_id,
+            "user_id": user_id,
+            "status": "ready",
+        }
+
+    async def fake_create_conversation(
+        pool,
+        conversation_id,
+        owner_id,
+        title,
+    ):
+        created["conversation_id"] = conversation_id
+
+    async def fake_create_job(
+        pool,
+        job_id,
+        payload,
+        owner_id,
+        conversation_id=None,
+    ):
+        created["payload"] = payload
+        created["user_id"] = owner_id
+
+    monkeypatch.setattr(
+        research_endpoint,
+        "get_ready_dataset_for_user",
+        fake_get_dataset,
+    )
+    monkeypatch.setattr(
+        research_endpoint,
+        "create_research_conversation",
+        fake_create_conversation,
+    )
+    monkeypatch.setattr(
+        research_endpoint,
+        "create_research_job",
+        fake_create_job,
+    )
+
+    client.cookies.set("mi_csrf", csrf_token)
+
+    response = client.post(
+        "/api/v1/research/jobs",
+        json={
+            "question": "Analyse monthly sales trends.",
+            "dataset_id": str(dataset_id),
+        },
+        headers={"X-CSRF-Token": csrf_token},
+    )
+
+    assert response.status_code == 202, response.text
+    assert created["user_id"] == user_id
+    assert created["payload"]["question"] == "Analyse monthly sales trends."
+    assert created["payload"]["dataset_id"] == str(dataset_id)
+
+
+def test_research_rejects_unavailable_dataset_without_creating_job(
+    client: TestClient,
+    authenticated_session,
+    monkeypatch,
+):
+    user_id, csrf_token = authenticated_session
+    dataset_id = uuid4()
+    lookup_called = False
+
+    async def fake_get_dataset(pool, requested_dataset_id, owner_id):
+        nonlocal lookup_called
+
+        lookup_called = True
+
+        assert requested_dataset_id == dataset_id
+        assert owner_id == user_id
+
+        return None
+
+    async def unexpected_create(*args, **kwargs):
+        raise AssertionError("Research conversation or job must not be created.")
+
+    monkeypatch.setattr(
+        research_endpoint,
+        "get_ready_dataset_for_user",
+        fake_get_dataset,
+    )
+    monkeypatch.setattr(
+        research_endpoint,
+        "create_research_conversation",
+        unexpected_create,
+    )
+    monkeypatch.setattr(
+        research_endpoint,
+        "create_research_job",
+        unexpected_create,
+    )
+
+    client.cookies.set("mi_csrf", csrf_token)
+
+    response = client.post(
+        "/api/v1/research/jobs",
+        json={
+            "question": "Analyse monthly sales trends.",
+            "dataset_id": str(dataset_id),
+        },
+        headers={"X-CSRF-Token": csrf_token},
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Dataset not found."
+    assert lookup_called is True
+
+def test_authenticated_user_can_submit_research_with_owned_reference_images(
+    client: TestClient,
+    authenticated_session,
+    monkeypatch,
+):
+    user_id, csrf_token = authenticated_session
+    image_ids = [uuid4(), uuid4()]
+    created = {}
+
+    async def fake_get_reference_images(pool, requested_ids, owner_id):
+        assert requested_ids == image_ids
+        assert owner_id == user_id
+
+        return [
+            {"id": image_id, "user_id": user_id}
+            for image_id in image_ids
+        ]
+
+    async def fake_create_conversation(
+        pool,
+        conversation_id,
+        owner_id,
+        title,
+    ):
+        created["conversation_id"] = conversation_id
+        created["owner_id"] = owner_id
+
+    async def fake_create_job(
+        pool,
+        job_id,
+        payload,
+        owner_id,
+        conversation_id=None,
+    ):
+        created["payload"] = payload
+        created["owner_id"] = owner_id
+
+    monkeypatch.setattr(
+        research_endpoint,
+        "get_reference_images_for_user",
+        fake_get_reference_images,
+    )
+    monkeypatch.setattr(
+        research_endpoint,
+        "create_research_conversation",
+        fake_create_conversation,
+    )
+    monkeypatch.setattr(
+        research_endpoint,
+        "create_research_job",
+        fake_create_job,
+    )
+
+    client.cookies.set("mi_csrf", csrf_token)
+
+    response = client.post(
+        "/api/v1/research/jobs",
+        json={
+            "question": "Create a dashboard using these visual references.",
+            "reference_image_ids": [str(image_id) for image_id in image_ids],
+        },
+        headers={"X-CSRF-Token": csrf_token},
+    )
+
+    assert response.status_code == 202, response.text
+    assert created["owner_id"] == user_id
+    assert created["payload"]["reference_image_ids"] == [
+        str(image_id) for image_id in image_ids
+    ]
+    assert created["payload"]["question"] == (
+        "Create a dashboard using these visual references."
+    )
+
+def test_research_rejects_reference_images_not_owned_by_user(
+    client: TestClient,
+    authenticated_session,
+    monkeypatch,
+):
+    user_id, csrf_token = authenticated_session
+    image_id = uuid4()
+    lookup_called = False
+
+    async def fake_get_reference_images(pool, requested_ids, owner_id):
+        nonlocal lookup_called
+
+        lookup_called = True
+
+        assert requested_ids == [image_id]
+        assert owner_id == user_id
+
+        # Simulate an image that is missing or belongs to another user.
+        return []
+
+    async def unexpected_create(*args, **kwargs):
+        raise AssertionError(
+            "Research conversation or job must not be created."
+        )
+
+    monkeypatch.setattr(
+        research_endpoint,
+        "get_reference_images_for_user",
+        fake_get_reference_images,
+    )
+    monkeypatch.setattr(
+        research_endpoint,
+        "create_research_conversation",
+        unexpected_create,
+    )
+    monkeypatch.setattr(
+        research_endpoint,
+        "create_research_job",
+        unexpected_create,
+    )
+
+    client.cookies.set("mi_csrf", csrf_token)
+
+    response = client.post(
+        "/api/v1/research/jobs",
+        json={
+            "question": "Create a dashboard.",
+            "reference_image_ids": [str(image_id)],
+        },
+        headers={"X-CSRF-Token": csrf_token},
+    )
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == (
+        "One or more reference images were not found."
+    )
+    assert lookup_called is True
+
+def test_research_rejects_more_than_five_reference_images(
+    client: TestClient,
+    authenticated_session,
+    monkeypatch,
+):
+    _, csrf_token = authenticated_session
+    lookup_called = False
+
+    async def fake_get_reference_images(*args, **kwargs):
+        nonlocal lookup_called
+        lookup_called = True
+        return []
+
+    monkeypatch.setattr(
+        research_endpoint,
+        "get_reference_images_for_user",
+        fake_get_reference_images,
+    )
+
+    client.cookies.set("mi_csrf", csrf_token)
+
+    response = client.post(
+        "/api/v1/research/jobs",
+        json={
+            "question": "Create a dashboard.",
+            "reference_image_ids": [
+                str(uuid4()) for _ in range(6)
+            ],
+        },
+        headers={"X-CSRF-Token": csrf_token},
+    )
+
+    assert response.status_code == 422
+    assert lookup_called is False
+def test_research_rejects_duplicate_reference_image_ids(
+    client: TestClient,
+    authenticated_session,
+    monkeypatch,
+):
+    _, csrf_token = authenticated_session
+    image_id = uuid4()
+    lookup_called = False
+
+    async def fake_get_reference_images(*args, **kwargs):
+        nonlocal lookup_called
+        lookup_called = True
+        return []
+
+    monkeypatch.setattr(
+        research_endpoint,
+        "get_reference_images_for_user",
+        fake_get_reference_images,
+    )
+
+    client.cookies.set("mi_csrf", csrf_token)
+
+    response = client.post(
+        "/api/v1/research/jobs",
+        json={
+            "question": "Create a dashboard.",
+            "reference_image_ids": [
+                str(image_id),
+                str(image_id),
+            ],
+        },
+        headers={"X-CSRF-Token": csrf_token},
+    )
+
+    assert response.status_code == 422
+    assert lookup_called is False
+
+
+
+def test_submit_research_persists_explicit_model_selection(
+    client: TestClient,
+    authenticated_session,
+    monkeypatch,
+):
+    user_id, csrf_token = authenticated_session
+    created = {}
+
+    async def fake_validate(settings, provider, model_id, *, requires_vision=False):
+        created["validated_selection"] = (provider, model_id, requires_vision)
+
+    async def fake_create_conversation(
+        pool, conversation_id, owner_id, title
+    ):
+        created["conversation_id"] = conversation_id
+
+    async def fake_create_job(
+        pool, job_id, payload, owner_id, conversation_id=None
+    ):
+        created["payload"] = payload
+        created["user_id"] = owner_id
+
+    monkeypatch.setattr(
+        research_endpoint,
+        "validate_research_model_selection",
+        fake_validate,
+    )
+    monkeypatch.setattr(
+        research_endpoint,
+        "create_research_conversation",
+        fake_create_conversation,
+    )
+    monkeypatch.setattr(
+        research_endpoint,
+        "create_research_job",
+        fake_create_job,
+    )
+
+    client.cookies.set("mi_csrf", csrf_token)
+
+    response = client.post(
+        "/api/v1/research/jobs",
+        json={
+            "question": "Analyze recent market trends.",
+            "model_provider": "groq",
+            "model_id": "qwen/qwen3.8-27b",
+        },
+        headers={"X-CSRF-Token": csrf_token},
+    )
+
+    assert response.status_code == 202, response.text
+    assert created["user_id"] == user_id
+    assert created["validated_selection"] == (
+        "groq",
+        "qwen/qwen3.8-27b",
+        False,
+    )
+    assert created["payload"]["model_provider"] == "groq"
+    assert created["payload"]["model_id"] == "qwen/qwen3.8-27b"
+
+
+def test_submit_research_rejects_invalid_model_before_persistence(
+    client: TestClient,
+    authenticated_session,
+    monkeypatch,
+):
+    _, csrf_token = authenticated_session
+    persistence_calls = []
+
+    async def fake_validate(settings, provider, model_id, *, requires_vision=False):
+        raise research_endpoint.InvalidResearchModelError(
+            "The selected model is not available from this provider."
+        )
+
+    async def fail_if_called(*args, **kwargs):
+        persistence_calls.append(True)
+        raise AssertionError("Persistence must not run for an invalid model.")
+
+    monkeypatch.setattr(
+        research_endpoint,
+        "validate_research_model_selection",
+        fake_validate,
+    )
+    monkeypatch.setattr(
+        research_endpoint,
+        "create_research_conversation",
+        fail_if_called,
+    )
+    monkeypatch.setattr(
+        research_endpoint,
+        "create_research_job",
+        fail_if_called,
+    )
+
+    client.cookies.set("mi_csrf", csrf_token)
+
+    response = client.post(
+        "/api/v1/research/jobs",
+        json={
+            "question": "Analyze recent market trends.",
+            "model_provider": "groq",
+            "model_id": "unknown-model",
+        },
+        headers={"X-CSRF-Token": csrf_token},
+    )
+
+    assert response.status_code == 422
+    assert "not available" in response.json()["detail"]
+    assert persistence_calls == []
+
+
+def test_submit_research_returns_503_when_model_provider_is_unavailable(
+    client: TestClient,
+    authenticated_session,
+    monkeypatch,
+):
+    _, csrf_token = authenticated_session
+    persistence_calls = []
+
+    async def fake_validate(settings, provider, model_id, *, requires_vision=False):
+        raise research_endpoint.ModelProviderUnavailableError(
+            "Unable to retrieve models from Groq."
+        )
+
+    async def fail_if_called(*args, **kwargs):
+        persistence_calls.append(True)
+        raise AssertionError("Persistence must not run when provider is unavailable.")
+
+    monkeypatch.setattr(
+        research_endpoint,
+        "validate_research_model_selection",
+        fake_validate,
+    )
+    monkeypatch.setattr(
+        research_endpoint,
+        "create_research_conversation",
+        fail_if_called,
+    )
+    monkeypatch.setattr(
+        research_endpoint,
+        "create_research_job",
+        fail_if_called,
+    )
+
+    client.cookies.set("mi_csrf", csrf_token)
+
+    response = client.post(
+        "/api/v1/research/jobs",
+        json={
+            "question": "Analyze recent market trends.",
+            "model_provider": "groq",
+            "model_id": "qwen/qwen3.8-27b",
+        },
+        headers={"X-CSRF-Token": csrf_token},
+    )
+
+    assert response.status_code == 503
+    assert "Unable to retrieve models" in response.json()["detail"]
+    assert persistence_calls == []

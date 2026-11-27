@@ -124,7 +124,7 @@ class Settings(BaseSettings):
     )
 
     supervisor_llm_model: str = Field(
-        default="openai/gpt-oss-20b",
+        default="qwen/qwen3.8-27b",
         min_length=1,
         validation_alias="SUPERVISOR_LLM_MODEL",
     )
@@ -142,8 +142,37 @@ class Settings(BaseSettings):
     )
 
     collector_llm_model: str = Field(
-        default="openai/gpt-oss-20b",
+        default="qwen/qwen3.8-27b",
         validation_alias="COLLECTOR_LLM_MODEL",
+    )
+
+    # Reference-image vision model
+    reference_vision_llm_provider: Literal[
+        "ollama",
+        "groq",
+        "openai",
+    ] = Field(
+        default="groq",
+        validation_alias="REFERENCE_VISION_LLM_PROVIDER",
+    )
+
+    reference_vision_llm_model: str = Field(
+        default="qwen/qwen3.8-27b",
+        min_length=1,
+        validation_alias="REFERENCE_VISION_LLM_MODEL",
+    )
+
+    reference_vision_llm_temperature: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=2.0,
+        validation_alias="REFERENCE_VISION_LLM_TEMPERATURE",
+    )
+
+    reference_vision_llm_max_completion_tokens: int = Field(
+        default=4096,
+        ge=1,
+        validation_alias="REFERENCE_VISION_LLM_MAX_COMPLETION_TOKENS",
     )
 
     # Authentication
@@ -177,6 +206,31 @@ class Settings(BaseSettings):
         default=50 * 1024 * 1024,
         ge=1,
         validation_alias="DATASET_MAX_UPLOAD_BYTES",
+    )
+
+        # User-uploaded reference images
+    reference_image_storage_dir: Path = Field(
+        default=PROJECT_ROOT / "data" / "reference_images",
+        validation_alias="REFERENCE_IMAGE_STORAGE_DIR",
+    )
+
+    reference_image_max_upload_bytes: int = Field(
+        default=10 * 1024 * 1024,
+        ge=1,
+        validation_alias="REFERENCE_IMAGE_MAX_UPLOAD_BYTES",
+    )
+
+    reference_image_max_pixels: int = Field(
+        default=40_000_000,
+        ge=1,
+        validation_alias="REFERENCE_IMAGE_MAX_PIXELS",
+    )
+
+    reference_image_max_per_request: int = Field(
+        default=5,
+        ge=1,
+        le=10,
+        validation_alias="REFERENCE_IMAGE_MAX_PER_REQUEST",
     )
 
     # Analytics execution limits

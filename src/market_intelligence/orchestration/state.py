@@ -44,6 +44,14 @@ class ResearchState(TypedDict, total=False):
     research_quality: dict[str, Any]
     quantitative_analysis: dict[str, Any]
 
+    # Uploaded dataset analytics
+    uploaded_dataset_analytics_plan: dict[str, Any]
+    uploaded_dataset_analytics: dict[str, Any]
+    uploaded_dataset_analytics_status: str
+
+    # Dashboard design context
+    dashboard_design_spec: dict[str, Any]
+
     # Agent outputs
     collector_findings: dict[str, Any]
     analyst_findings: dict[str, Any]

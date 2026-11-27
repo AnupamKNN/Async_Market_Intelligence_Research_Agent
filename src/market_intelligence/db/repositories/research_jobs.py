@@ -726,6 +726,40 @@ async def cancel_research_job_for_user(
     return existing["status"], False
 
 
+async def get_research_job_execution_context(
+    pool: asyncpg.Pool,
+    job_id: UUID,
+) -> dict[str, Any] | None:
+    """Retrieve authoritative ownership and execution payload for a worker."""
+
+    row = await pool.fetchrow(
+        """
+        SELECT
+            user_id,
+            request_payload
+        FROM research_jobs
+        WHERE id = $1
+        """,
+        job_id,
+    )
+
+    if row is None:
+        return None
+
+    request_payload = row["request_payload"]
+
+    if isinstance(request_payload, str):
+        request_payload = json.loads(request_payload)
+
+    if not isinstance(request_payload, dict):
+        raise ValueError(f"Research job {job_id} has an invalid request payload.")
+
+    return {
+        "user_id": row["user_id"],
+        "request_payload": request_payload,
+    }
+
+
 async def get_research_job(
     pool: asyncpg.Pool,
     job_id: UUID,

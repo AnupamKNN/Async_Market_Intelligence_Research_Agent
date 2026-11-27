@@ -6,6 +6,7 @@ from market_intelligence.core.config import Settings
 from market_intelligence.orchestration.state import ResearchState
 from market_intelligence.schemas.supervisor import SupervisorPlan
 from market_intelligence.services.llm_gateway import create_chat_model
+from market_intelligence.services.structured_output import invoke_structured_output
 
 SUPERVISOR_SYSTEM_PROMPT = """
 You are the research supervisor of a market intelligence platform.
@@ -67,11 +68,6 @@ def create_supervisor_node(settings: Settings):
         temperature=settings.supervisor_llm_temperature,
     )
 
-    structured_model = model.with_structured_output(
-        SupervisorPlan,
-        method="function_calling",
-    )
-
     async def supervisor_node(state: ResearchState) -> dict:
         """Generate and validate a research execution plan."""
 
@@ -100,20 +96,24 @@ def create_supervisor_node(settings: Settings):
             "news_query": state.get("news_query"),
         }
 
-        response = await structured_model.ainvoke(
-            [
-                SystemMessage(content=SUPERVISOR_SYSTEM_PROMPT),
-                HumanMessage(
-                    content=f"Create the research execution plan for this request:\n{context}"
-                ),
-            ]
+        messages = [
+            SystemMessage(content=SUPERVISOR_SYSTEM_PROMPT),
+            HumanMessage(
+                content=f"Create the research execution plan for this request:\n{context}"
+            ),
+        ]
+
+        candidate_payload = await invoke_structured_output(
+            model,
+            SupervisorPlan,
+            messages,
+            settings.supervisor_llm_provider,
+            ollama_method="function_calling",
         )
 
-        plan = (
-            response
-            if isinstance(response, SupervisorPlan)
-            else SupervisorPlan.model_validate(response)
-        )
+        # Source inference and Pydantic validation happen in application code,
+        # after the provider response has been normalized to a dictionary.
+        plan = SupervisorPlan.model_validate(candidate_payload)
 
         # Resolve explicit user retrieval targets first.
         planned_fred_series = (

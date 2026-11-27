@@ -15,6 +15,7 @@ from market_intelligence.schemas.collector import (
     ObjectiveAssessment,
 )
 from market_intelligence.services.llm_gateway import create_chat_model
+from market_intelligence.services.structured_output import invoke_structured_output
 
 COLLECTOR_SYSTEM_PROMPT = """
 You are the evidence collector of a market intelligence research platform.
@@ -271,6 +272,8 @@ def _objective_source_scope(objective: str) -> set[str]:
 INTERNAL_REFERENCE_ALIASES = {
     "seasonality": "monthly_sales_analysis",
     "anomaly_analysis": "monthly_sales_analysis",
+    "monthly_summary": "monthly_sales_analysis",
+    "monthly_transactions": "monthly_sales_analysis",
 }
 
 NON_EVIDENCE_LABELS = {
@@ -283,22 +286,32 @@ def _find_internal_source_for_reference(
     reference: str,
     internal_data: dict[str, Any],
 ) -> str | None:
-    """Identify an internal source containing an exact referenced value."""
+    """Identify the unique internal source containing an exact referenced value."""
 
     def contains_reference(value: Any) -> bool:
         if isinstance(value, dict):
-            return reference in value or any(contains_reference(child) for child in value.values())
+            return reference in value or any(
+                contains_reference(child) for child in value.values()
+            )
 
         if isinstance(value, list):
             return any(contains_reference(child) for child in value)
 
         return isinstance(value, str) and value == reference
 
-    for source_name, source_data in internal_data.items():
-        if contains_reference(source_data):
-            return source_name
+    matching_sources = [
+        source_name
+        for source_name, source_data in internal_data.items()
+        if contains_reference(source_data)
+    ]
 
-    return None
+    if len(matching_sources) > 1:
+        raise ValueError(
+            f"Ambiguous internal reference {reference!r}: "
+            f"found in multiple sources {sorted(matching_sources)}"
+        )
+
+    return matching_sources[0] if matching_sources else None
 
 
 def _normalize_and_validate_evidence_references(
@@ -373,11 +386,31 @@ def _normalize_and_validate_evidence_references(
         # external evidence IDs, such as monthly observation dates.
         recovered_sources = {}
 
+        available_internal_data = {
+            name: internal_data[name]
+            for name in available_internal_sources
+        }
+
         for reference in sorted(invalid_external):
-            source = _find_internal_source_for_reference(
-                reference,
-                {name: internal_data[name] for name in available_internal_sources},
-            )
+            # The model may prefix an internal data key with "internal:".
+            # Strip only this namespace prefix, then require an exact match
+            # against an available canonical source or an actual data key/value.
+            internal_reference = reference.removeprefix("internal:")
+
+            if internal_reference in available_internal_sources:
+                source = internal_reference
+            elif internal_reference in INTERNAL_REFERENCE_ALIASES:
+                aliased_source = INTERNAL_REFERENCE_ALIASES[internal_reference]
+                source = (
+                    aliased_source
+                    if aliased_source in available_internal_sources
+                    else None
+                )
+            else:
+                source = _find_internal_source_for_reference(
+                    internal_reference,
+                    available_internal_data,
+                )
 
             if source:
                 recovered_sources[reference] = source
@@ -422,16 +455,13 @@ def create_collector_node(settings: Settings):
         provider=settings.collector_llm_provider,
         model=settings.collector_llm_model,
         temperature=0.0,
-        max_completion_tokens=1500,
+        max_completion_tokens=3072,
+        reasoning=(
+            False if settings.collector_llm_provider == "ollama" else None
+        ),
     )
 
-    # Assess one objective per structured model call.
-    structured_model = model.with_structured_output(
-        CollectorObjectiveResponse,
-        method="json_schema",
-        strict=True,
-    )
-
+    # Assess one objective per strict structured model call.
     async def collector_node(state: ResearchState) -> dict[str, Any]:
         """Assess each Supervisor objective independently."""
 
@@ -486,11 +516,16 @@ def create_collector_node(settings: Settings):
 
             try:
                 response = await asyncio.wait_for(
-                    structured_model.ainvoke(
+                    invoke_structured_output(
+                        model,
+                        CollectorObjectiveResponse,
                         [
                             SystemMessage(content=COLLECTOR_SYSTEM_PROMPT),
                             HumanMessage(content=human_prompt),
-                        ]
+                        ],
+                        settings.collector_llm_provider,
+                        method="json_schema",
+                        strict=True,
                     ),
                     timeout=120,
                 )
@@ -510,11 +545,8 @@ def create_collector_node(settings: Settings):
                 flush=True,
             )
 
-            # Normalize the structured response.
-            if isinstance(response, CollectorObjectiveResponse):
-                assessment_data = response.model_dump(mode="python")
-            else:
-                assessment_data = dict(response)
+            # The shared adapter returns a normalized dictionary.
+            assessment_data = dict(response)
 
             # Bind the assessment to the original Supervisor objective.
             # The model cannot introduce or replace objectives.

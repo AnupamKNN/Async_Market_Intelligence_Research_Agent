@@ -11,8 +11,10 @@ from fastapi import UploadFile
 from market_intelligence.core.config import Settings
 from market_intelligence.services import dataset_ingestion
 from market_intelligence.services.dataset_ingestion import (
+    DatasetIntegrityError,
     DatasetUploadError,
     remove_stored_dataset_file,
+    resolve_registered_dataset_file,
     store_dataset_upload,
 )
 
@@ -372,3 +374,96 @@ async def test_ingest_dataset_upload_removes_file_on_database_failure(
 
     assert not list(tmp_path.rglob("*.csv"))
     assert not list(tmp_path.rglob("*.part"))
+
+
+@pytest.mark.asyncio
+async def test_resolve_registered_dataset_file_verifies_metadata(
+    tmp_path: Path,
+) -> None:
+    user_id = uuid4()
+    settings = create_settings(tmp_path)
+    content = b"Product,Quantity\nLaptop,5\n"
+
+    stored = await store_dataset_upload(
+        create_upload("sales.csv", content),
+        user_id=user_id,
+        settings=settings,
+    )
+
+    record = {
+        "user_id": stored.user_id,
+        "storage_key": stored.storage_key,
+        "file_format": stored.file_format,
+        "file_size_bytes": stored.file_size_bytes,
+        "checksum_sha256": stored.checksum_sha256,
+    }
+
+    resolved_path = await resolve_registered_dataset_file(
+        record,
+        expected_user_id=user_id,
+        settings=settings,
+    )
+
+    assert resolved_path == (tmp_path / stored.storage_key).resolve()
+    assert resolved_path.read_bytes() == content
+
+
+@pytest.mark.asyncio
+async def test_resolve_registered_dataset_file_rejects_wrong_owner(
+    tmp_path: Path,
+) -> None:
+    user_id = uuid4()
+    settings = create_settings(tmp_path)
+
+    stored = await store_dataset_upload(
+        create_upload("sales.csv", b"Product,Quantity\nLaptop,5\n"),
+        user_id=user_id,
+        settings=settings,
+    )
+
+    record = {
+        "user_id": stored.user_id,
+        "storage_key": stored.storage_key,
+        "file_format": stored.file_format,
+        "file_size_bytes": stored.file_size_bytes,
+        "checksum_sha256": stored.checksum_sha256,
+    }
+
+    with pytest.raises(DatasetIntegrityError, match="ownership"):
+        await resolve_registered_dataset_file(
+            record,
+            expected_user_id=uuid4(),
+            settings=settings,
+        )
+
+
+@pytest.mark.asyncio
+async def test_resolve_registered_dataset_file_rejects_checksum_mismatch(
+    tmp_path: Path,
+) -> None:
+    user_id = uuid4()
+    settings = create_settings(tmp_path)
+
+    stored = await store_dataset_upload(
+        create_upload("sales.csv", b"Product,Quantity\nLaptop,5\n"),
+        user_id=user_id,
+        settings=settings,
+    )
+
+    stored_path = tmp_path / stored.storage_key
+    stored_path.write_bytes(b"Product,Quantity\nTablet,5\n")
+
+    record = {
+        "user_id": stored.user_id,
+        "storage_key": stored.storage_key,
+        "file_format": stored.file_format,
+        "file_size_bytes": stored.file_size_bytes,
+        "checksum_sha256": stored.checksum_sha256,
+    }
+
+    with pytest.raises(DatasetIntegrityError, match="checksum"):
+        await resolve_registered_dataset_file(
+            record,
+            expected_user_id=user_id,
+            settings=settings,
+        )

@@ -10,6 +10,7 @@ from market_intelligence.core.config import Settings
 from market_intelligence.orchestration.state import ResearchState
 from market_intelligence.schemas.analyst import AnalystFindings
 from market_intelligence.services.llm_gateway import create_chat_model
+from market_intelligence.services.structured_output import invoke_structured_output
 
 ANALYST_SYSTEM_PROMPT = """
 You are the qualitative analyst of a market intelligence platform.
@@ -168,12 +169,9 @@ def create_analyst_node(settings: Settings):
         model=settings.supervisor_llm_model,
         temperature=0.0,
         max_completion_tokens=4096,
-    )
-
-    structured_model = model.with_structured_output(
-        AnalystFindings,
-        method="json_schema",
-        strict=True,
+        reasoning=(
+            False if settings.supervisor_llm_provider == "ollama" else None
+        ),
     )
 
     async def analyst_node(state: ResearchState) -> dict[str, Any]:
@@ -409,21 +407,20 @@ def create_analyst_node(settings: Settings):
             ),
         ]
 
-        raw_response = await structured_model.ainvoke(messages)
-
-        response_payload = raw_response.model_dump(mode="python")
+        response_payload = await invoke_structured_output(
+            model,
+            AnalystFindings,
+            messages,
+            settings.supervisor_llm_provider,
+            method="json_schema",
+            strict=True,
+        )
 
         # Supporting fields are resolved deterministically by Python.
         for finding in response_payload.get("findings", []):
             finding.setdefault("supporting_fields", [])
 
-        response = AnalystFindings.model_validate(response_payload)
-
-        candidate = (
-            response
-            if isinstance(response, AnalystFindings)
-            else AnalystFindings.model_validate(response)
-        )
+        candidate = AnalystFindings.model_validate(response_payload)
 
         # ---------------------------------------------------------
         # 6. Deterministic fallback.

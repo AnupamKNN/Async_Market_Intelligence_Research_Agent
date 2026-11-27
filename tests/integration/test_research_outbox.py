@@ -18,6 +18,7 @@ from market_intelligence.db.repositories.conversations import (
 from market_intelligence.db.repositories.research_jobs import (
     create_research_job,
     create_research_job_revision,
+    get_research_job_execution_context,
     initialize_research_jobs,
 )
 from market_intelligence.db.repositories.research_outbox import (
@@ -440,3 +441,64 @@ async def test_research_job_revision_persists_updated_product_limit(
             "DELETE FROM users WHERE id = $1",
             user_id,
         )
+
+
+async def test_get_research_job_execution_context_returns_owner_and_payload(
+    db_pool,
+):
+    user_id = uuid4()
+    job_id = uuid4()
+    dataset_id = uuid4()
+
+    await create_email_user(
+        db_pool,
+        user_id,
+        f"execution-context-{user_id}@example.test",
+        "Execution Context Test User",
+        "test-password-hash",
+    )
+
+    payload = {
+        "question": "Analyse the uploaded sales dataset.",
+        "dataset_id": str(dataset_id),
+        "requested_sources": ["internal"],
+    }
+
+    try:
+        await create_research_job(
+            pool=db_pool,
+            job_id=job_id,
+            payload=payload,
+            user_id=user_id,
+        )
+
+        result = await get_research_job_execution_context(
+            db_pool,
+            job_id,
+        )
+
+        assert result is not None
+        assert result["user_id"] == user_id
+        assert result["request_payload"] == payload
+        assert result["request_payload"]["dataset_id"] == str(dataset_id)
+
+    finally:
+        await db_pool.execute(
+            "DELETE FROM research_jobs WHERE id = $1",
+            job_id,
+        )
+        await db_pool.execute(
+            "DELETE FROM users WHERE id = $1",
+            user_id,
+        )
+
+
+async def test_get_research_job_execution_context_returns_none_for_missing_job(
+    db_pool,
+):
+    result = await get_research_job_execution_context(
+        db_pool,
+        uuid4(),
+    )
+
+    assert result is None

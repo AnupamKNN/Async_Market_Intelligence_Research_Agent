@@ -17,6 +17,12 @@ from market_intelligence.db.repositories.conversations import (
     get_research_conversation_for_user,
     touch_research_conversation,
 )
+from market_intelligence.db.repositories.datasets import (
+    get_ready_dataset_for_user,
+)
+from market_intelligence.db.repositories.reference_images import (
+    get_reference_images_for_user,
+)
 from market_intelligence.db.repositories.research_jobs import (
     ResearchJobRevisionConflict,
     cancel_research_job_for_user,
@@ -35,6 +41,11 @@ from market_intelligence.services.conversation_titles import (
     build_conversation_title,
 )
 from market_intelligence.services.product_limits import resolve_product_limit
+from market_intelligence.services.research_model_selection import (
+    InvalidResearchModelError,
+    ModelProviderUnavailableError,
+    validate_research_model_selection,
+)
 from market_intelligence.services.research_queue import (
     event_stream_key,
     publish_job_event,
@@ -78,6 +89,53 @@ async def submit_research(
 
     job_id = uuid4()
     user_id = session["user_id"]
+
+    if payload.dataset_id is not None:
+        dataset = await get_ready_dataset_for_user(
+            pool,
+            payload.dataset_id,
+            user_id,
+        )
+
+        if dataset is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Dataset not found.",
+            )
+
+    if payload.reference_image_ids:
+        reference_images = await get_reference_images_for_user(
+            pool,
+            payload.reference_image_ids,
+            user_id,
+        )
+
+        if len(reference_images) != len(payload.reference_image_ids):
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="One or more reference images were not found.",
+            )
+
+    # Validate an explicitly selected provider/model before creating
+    # the conversation or persisting the research job.
+    if payload.model_provider is not None and payload.model_id is not None:
+        try:
+            await validate_research_model_selection(
+                request.app.state.settings,
+                payload.model_provider,
+                payload.model_id,
+                requires_vision=bool(payload.reference_image_ids),
+            )
+        except InvalidResearchModelError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+                detail=str(exc),
+            ) from exc
+        except ModelProviderUnavailableError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=str(exc),
+            ) from exc
 
     job_payload = payload.model_dump(
         mode="json",

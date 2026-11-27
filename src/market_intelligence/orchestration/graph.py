@@ -8,6 +8,7 @@ import re
 from collections.abc import Sequence
 from datetime import date, timedelta
 from decimal import Decimal
+from html import escape as html_escape
 from typing import Any
 
 from langchain_core.tools import StructuredTool
@@ -16,11 +17,21 @@ from langgraph.graph import START, StateGraph
 from market_intelligence.core.config import Settings
 from market_intelligence.orchestration.analyst import create_analyst_node
 from market_intelligence.orchestration.collector import create_collector_node
+from market_intelligence.orchestration.dataset_analytics_planner import (
+    create_dataset_analytics_planner_node,
+)
 from market_intelligence.orchestration.state import ResearchState
 from market_intelligence.orchestration.supervisor import create_supervisor_node
+from market_intelligence.schemas.dataset_analytics import DatasetAnalyticsPlan
 from market_intelligence.services.crag import (
     assess_crag_quality,
     build_corrective_news_query,
+)
+from market_intelligence.services.dataset_analytics_context import (
+    UploadedDatasetContext,
+)
+from market_intelligence.services.dataset_analytics_executor import (
+    execute_dataset_analytics,
 )
 from market_intelligence.services.evidence_normalizer import (
     normalize_fred_response,
@@ -413,10 +424,25 @@ def _plan_research(state: ResearchState) -> dict[str, Any]:
     }
 
 
+def _escape_markdown_table_cell(value: Any) -> str:
+    """Escape untrusted values before inserting them into Markdown tables."""
+
+    if value is None:
+        return "N/A"
+
+    text = str(value)
+    text = text.replace("\\", "\\\\").replace("|", "\\|")
+    text = " ".join(text.splitlines())
+    text = html_escape(text, quote=False)
+
+    return re.sub(r"([*_`~\[\]])", r"\\\1", text)
+
+
 def build_research_graph(
     tools: Sequence[StructuredTool],
     *,
     settings: Settings | None = None,
+    uploaded_dataset_context: UploadedDatasetContext | None = None,
 ):
     """Build and compile the market intelligence LangGraph workflow.
 
@@ -429,6 +455,17 @@ def build_research_graph(
 
     if missing_tools:
         raise ValueError(f"Required MCP tools are missing: {sorted(missing_tools)}")
+
+    if uploaded_dataset_context is not None:
+        if settings is None:
+            raise ValueError("Settings are required when an uploaded dataset is provided.")
+
+        dataset_analytics_planner = create_dataset_analytics_planner_node(
+            settings,
+            uploaded_dataset_context,
+        )
+    else:
+        dataset_analytics_planner = None
 
     # ---------------------------------------------------------------
     # Node 0: Dataset temporal context
@@ -920,6 +957,45 @@ def build_research_graph(
         }
 
     # ---------------------------------------------------------------
+    # Node 7: Uploaded dataset analytics
+    # ---------------------------------------------------------------
+
+    async def uploaded_dataset_analytics(
+        state: ResearchState,
+    ) -> dict[str, Any]:
+        """Plan, validate and execute analytics on an uploaded dataset."""
+
+        if (
+            uploaded_dataset_context is None
+            or dataset_analytics_planner is None
+            or settings is None
+        ):
+            raise RuntimeError("Uploaded dataset analytics context is unavailable.")
+
+        # Only sanitized dataset metadata is exposed to the planner.
+        planner_result = await dataset_analytics_planner(state)
+
+        plan = DatasetAnalyticsPlan.model_validate(
+            planner_result["uploaded_dataset_analytics_plan"]
+        )
+
+        # Run file processing outside the asyncio event loop.
+        analytics_result = await asyncio.to_thread(
+            execute_dataset_analytics,
+            uploaded_dataset_context.file_path,
+            uploaded_dataset_context.file_format,
+            plan,
+            uploaded_dataset_context.columns,
+            max_groups=settings.analytics_max_result_rows,
+        )
+
+        return {
+            **planner_result,
+            "uploaded_dataset_analytics": analytics_result,
+            "uploaded_dataset_analytics_status": "completed",
+        }
+
+    # ---------------------------------------------------------------
     # Node 7: Research synthesis
     # ---------------------------------------------------------------
 
@@ -1113,6 +1189,118 @@ def build_research_graph(
 
             for limitation in monthly.get("limitations", []):
                 sections.append(f"- Limitation: {limitation}")
+
+        uploaded_analytics = state.get("uploaded_dataset_analytics", {})
+        uploaded_plan = state.get("uploaded_dataset_analytics_plan", {})
+
+        if uploaded_dataset_context is not None and uploaded_analytics:
+            sections.extend(
+                [
+                    "",
+                    (
+                        "### Uploaded dataset analytics: "
+                        f"{_escape_markdown_table_cell(uploaded_dataset_context.dataset_name)}"
+                    ),
+                    "",
+                    f"- Execution status: {uploaded_analytics.get('status', 'unknown')}",
+                    (f"- Source records scanned: {uploaded_analytics.get('source_rows', 0):,}"),
+                    (f"- Records matching filters: {uploaded_analytics.get('matched_rows', 0):,}"),
+                    (f"- Groups identified: {uploaded_analytics.get('group_count', 0):,}"),
+                    (
+                        "- Result groups returned: "
+                        f"{uploaded_analytics.get('returned_group_count', 0):,}"
+                    ),
+                ]
+            )
+
+            group_by = uploaded_plan.get("group_by", [])
+
+            sections.append(
+                "- Grouped by: "
+                + (
+                    ", ".join(_escape_markdown_table_cell(name) for name in group_by)
+                    if group_by
+                    else "Entire filtered dataset"
+                )
+            )
+
+            aggregations = uploaded_plan.get("aggregations", [])
+
+            if aggregations:
+                sections.extend(["", "**Calculated metrics:**"])
+
+                for item in aggregations:
+                    description = f"{item['name']} — {item['operation']}"
+
+                    if item.get("column"):
+                        description += f" of {item['column']}"
+
+                    sections.append(f"- {_escape_markdown_table_cell(description)}")
+
+            filters = uploaded_plan.get("filters", [])
+
+            if filters:
+                sections.extend(["", "**Applied filters:**"])
+
+                for item in filters:
+                    filter_value = (
+                        json.dumps(item.get("value"), ensure_ascii=False) if "value" in item else ""
+                    )
+
+                    description = f"{item['column']} {item['operator']} {filter_value}"
+
+                    sections.append(f"- {_escape_markdown_table_cell(description)}")
+
+            result_columns = list(group_by) + [item["name"] for item in aggregations]
+
+            result_rows = uploaded_analytics.get("results", [])
+
+            if result_rows and result_columns:
+                sections.extend(
+                    [
+                        "",
+                        "**Analytical results:**",
+                        "",
+                        "| "
+                        + " | ".join(
+                            _escape_markdown_table_cell(column) for column in result_columns
+                        )
+                        + " |",
+                        "|" + "|".join("---" for _ in result_columns) + "|",
+                    ]
+                )
+
+                for row in result_rows:
+                    sections.append(
+                        "| "
+                        + " | ".join(
+                            _escape_markdown_table_cell(row.get(column))
+                            for column in result_columns
+                        )
+                        + " |"
+                    )
+
+            else:
+                sections.extend(
+                    [
+                        "",
+                        "No result groups matched the requested analysis.",
+                    ]
+                )
+
+            if uploaded_analytics.get("truncated"):
+                sections.append(
+                    "- Results were limited to the requested top "
+                    f"{uploaded_analytics.get('limit')} groups. "
+                    "The group count reflects all groups processed."
+                )
+
+            limitations = uploaded_analytics.get("limitations", [])
+
+            if limitations:
+                sections.extend(["", "**Analytical limitations:**"])
+
+                sections.extend(f"- {_escape_markdown_table_cell(item)}" for item in limitations)
 
         if not internal:
             sections.append("No internal analytics were requested or retrieved.")
@@ -1335,6 +1523,13 @@ def build_research_graph(
     builder.add_node("retrieve_external", retrieve_external)
     builder.add_node("grade_evidence", grade_evidence)
     builder.add_node("quantitative_analysis", quantitative_analysis)
+
+    if uploaded_dataset_context is not None:
+        builder.add_node(
+            "uploaded_dataset_analytics",
+            uploaded_dataset_analytics,
+        )
+
     builder.add_node("synthesize_report", synthesize_report)
 
     builder.add_edge(START, "plan_research")
@@ -1367,11 +1562,20 @@ def build_research_graph(
         "retrieve_corrective_external",
         "grade_evidence",
     )
+    post_quantitative_node = "quantitative_analysis"
+
+    if uploaded_dataset_context is not None:
+        builder.add_edge(
+            "quantitative_analysis",
+            "uploaded_dataset_analytics",
+        )
+        post_quantitative_node = "uploaded_dataset_analytics"
+
     if collector_node is not None and analyst_node is not None:
-        builder.add_edge("quantitative_analysis", "collector")
+        builder.add_edge(post_quantitative_node, "collector")
         builder.add_edge("collector", "analyst")
         builder.add_edge("analyst", "synthesize_report")
     else:
-        builder.add_edge("quantitative_analysis", "synthesize_report")
+        builder.add_edge(post_quantitative_node, "synthesize_report")
 
     return builder.compile()

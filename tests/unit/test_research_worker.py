@@ -1,9 +1,23 @@
 import asyncio
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
 
+from market_intelligence.core.config import Settings
+from market_intelligence.schemas.dashboard_design import DashboardDesignSpec
 from market_intelligence.workers import research_worker
+
+
+async def fake_execution_context(*_args, **_kwargs):
+    """Return an authoritative context for legacy worker unit tests."""
+
+    return {
+        "user_id": None,
+        "request_payload": {
+            "question": "Analyze retail performance.",
+        },
+    }
 
 
 async def test_duplicate_delivery_does_not_execute_graph(monkeypatch):
@@ -112,6 +126,12 @@ async def test_redis_event_failure_does_not_invalidate_completed_job(
 ):
     """A Redis event failure must not reverse successful DB completion."""
 
+    monkeypatch.setattr(
+        research_worker,
+        "get_research_job_execution_context",
+        fake_execution_context,
+    )
+
     job_id = uuid4()
     lease_token = uuid4()
 
@@ -196,6 +216,12 @@ async def test_redis_event_failure_does_not_invalidate_completed_job(
 
 async def _run_job_with_retry_result(monkeypatch, retry_status):
     """Run a failing research job with a controlled retry outcome."""
+
+    monkeypatch.setattr(
+        research_worker,
+        "get_research_job_execution_context",
+        fake_execution_context,
+    )
 
     job_id = uuid4()
     lease_token = uuid4()
@@ -590,6 +616,12 @@ async def test_cancelled_job_is_acknowledged_without_execution(
 async def test_runtime_cancellation_does_not_schedule_retry(
     monkeypatch,
 ):
+    monkeypatch.setattr(
+        research_worker,
+        "get_research_job_execution_context",
+        fake_execution_context,
+    )
+
     job_id = uuid4()
     lease_token = uuid4()
     published_events = []
@@ -649,3 +681,235 @@ async def test_runtime_cancellation_does_not_schedule_retry(
 
     assert acknowledged is True
     assert published_events == ["started", "cancelled"]
+
+async def test_worker_uses_model_selection_from_postgres_payload(monkeypatch):
+    """The PostgreSQL model selection must override the Redis message."""
+
+    job_id = uuid4()
+    lease_token = uuid4()
+
+    original_settings = Settings.model_construct(
+        supervisor_llm_provider="groq",
+        supervisor_llm_model="default-supervisor",
+        collector_llm_provider="groq",
+        collector_llm_model="default-collector",
+        reference_vision_llm_provider="groq",
+        reference_vision_llm_model="default-vision",
+    )
+
+    executed = {}
+
+    async def fake_claim(*args, **kwargs):
+        return lease_token
+
+    async def fake_get_job(*args, **kwargs):
+        return {
+            "status": "running",
+            "attempt_count": 1,
+        }
+
+    async def fake_execution_context(*args, **kwargs):
+        return {
+            "user_id": None,
+            "request_payload": {
+                "question": "Analyze retail performance from PostgreSQL.",
+                "model_provider": "ollama",
+                "model_id": "qwen3.5:9b",
+            },
+        }
+
+    async def fake_execute(
+        requested_job_id,
+        requested_lease_token,
+        payload,
+        settings,
+        redis,
+        pool,
+        **kwargs,
+    ):
+        executed["job_id"] = requested_job_id
+        executed["lease_token"] = requested_lease_token
+        executed["payload"] = payload
+        executed["settings"] = settings
+
+        return {
+            "report": "Research completed.",
+            "errors": [],
+        }
+
+    async def fake_complete(*args, **kwargs):
+        return True
+
+    async def fake_publish(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(research_worker, "claim_research_job", fake_claim)
+    monkeypatch.setattr(research_worker, "get_research_job", fake_get_job)
+    monkeypatch.setattr(
+        research_worker,
+        "get_research_job_execution_context",
+        fake_execution_context,
+    )
+    monkeypatch.setattr(
+        research_worker,
+        "execute_with_heartbeat",
+        fake_execute,
+    )
+    monkeypatch.setattr(
+        research_worker,
+        "complete_research_job",
+        fake_complete,
+    )
+    monkeypatch.setattr(
+        research_worker,
+        "publish_event_best_effort",
+        fake_publish,
+    )
+
+    acknowledged = await research_worker.process_research_job(
+        job_id=job_id,
+        payload={
+            "question": "Stale Redis question.",
+            "model_provider": "groq",
+            "model_id": "wrong-model",
+        },
+        settings=original_settings,
+        redis=object(),
+        pool=object(),
+        worker_id="worker-test",
+    )
+
+    assert acknowledged is True
+
+    # The PostgreSQL payload, not the Redis message, is authoritative.
+    assert executed["payload"]["question"] == (
+        "Analyze retail performance from PostgreSQL."
+    )
+    assert executed["payload"]["model_provider"] == "ollama"
+    assert executed["payload"]["model_id"] == "qwen3.5:9b"
+
+    effective_settings = executed["settings"]
+
+    assert effective_settings is not original_settings
+
+    assert effective_settings.supervisor_llm_provider == "ollama"
+    assert effective_settings.supervisor_llm_model == "qwen3.5:9b"
+
+    assert effective_settings.collector_llm_provider == "ollama"
+    assert effective_settings.collector_llm_model == "qwen3.5:9b"
+
+    assert effective_settings.reference_vision_llm_provider == "ollama"
+    assert effective_settings.reference_vision_llm_model == "qwen3.5:9b"
+
+    # Shared application settings remain unchanged.
+    assert original_settings.supervisor_llm_model == "default-supervisor"
+    assert original_settings.collector_llm_model == "default-collector"
+    assert original_settings.reference_vision_llm_model == "default-vision"
+
+async def test_prepare_graph_input_only_forwards_design_spec(
+    monkeypatch,
+):
+    """Verified image files must never enter LangGraph state."""
+
+    user_id = uuid4()
+    pool = object()
+    settings = object()
+
+    private_path = Path("/private/reference-images/dashboard.png")
+
+    expected_images = [
+        (private_path, "image/png"),
+    ]
+
+    async def fake_load_images(
+        received_pool,
+        image_ids,
+        received_owner,
+        received_settings,
+    ):
+        assert received_pool is pool
+        assert image_ids == ["image-id-1"]
+        assert received_owner == user_id
+        assert received_settings is settings
+        return expected_images
+
+    async def fake_analyze(received_settings, images):
+        assert received_settings is settings
+        assert images == expected_images
+
+        return DashboardDesignSpec(
+            design_summary="A spacious light analytics dashboard.",
+            confidence=0.94,
+        )
+
+    monkeypatch.setattr(
+        research_worker,
+        "load_verified_reference_images",
+        fake_load_images,
+    )
+    monkeypatch.setattr(
+        research_worker,
+        "analyze_reference_images",
+        fake_analyze,
+    )
+
+    graph_input = await research_worker.prepare_research_graph_input(
+        {
+            "question": "Analyze retail performance.",
+            "reference_image_ids": ["image-id-1"],
+            "model_provider": "ollama",
+            "model_id": "qwen3.5:9b",
+        },
+        settings,
+        pool=pool,
+        job_owner_id=user_id,
+    )
+
+    assert graph_input["question"] == "Analyze retail performance."
+
+    assert graph_input["dashboard_design_spec"]["schema_version"] == 1
+    assert graph_input["dashboard_design_spec"]["confidence"] == 0.94
+
+    assert "reference_image_ids" not in graph_input
+    assert "model_provider" not in graph_input
+    assert "model_id" not in graph_input
+
+    assert private_path.as_posix() not in str(graph_input)
+
+
+async def test_prepare_graph_input_without_images_preserves_normal_request(
+    monkeypatch,
+):
+    """Normal research requests should not invoke the vision analyzer."""
+
+    async def unexpected_call(*args, **kwargs):
+        raise AssertionError("Image processing should not run.")
+
+    monkeypatch.setattr(
+        research_worker,
+        "load_verified_reference_images",
+        unexpected_call,
+    )
+    monkeypatch.setattr(
+        research_worker,
+        "analyze_reference_images",
+        unexpected_call,
+    )
+
+    payload = {
+        "question": "Analyze retail performance.",
+        "reference_image_ids": [],
+        "model_provider": "groq",
+        "model_id": "qwen/qwen3.8-27b",
+    }
+
+    graph_input = await research_worker.prepare_research_graph_input(
+        payload,
+        object(),
+        pool=None,
+        job_owner_id=None,
+    )
+
+    assert graph_input == {
+        "question": "Analyze retail performance.",
+    }

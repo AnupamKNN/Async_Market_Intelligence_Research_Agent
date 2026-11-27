@@ -11,6 +11,8 @@ from market_intelligence.db.repositories.auth import (
 )
 from market_intelligence.db.repositories.datasets import (
     create_dataset_record,
+    get_dataset_columns,
+    get_ready_dataset_for_user,
     initialize_dataset_tables,
 )
 from market_intelligence.db.repositories.research_jobs import (
@@ -197,3 +199,231 @@ async def test_create_dataset_record_rolls_back_on_column_failure(
 
     assert dataset_exists is False
     assert column_count == 0
+
+
+@pytest.mark.asyncio
+async def test_get_ready_dataset_for_user_returns_owned_dataset(
+    db_pool,
+    dataset_user,
+) -> None:
+    dataset_id = uuid4()
+
+    await create_dataset_record(
+        db_pool,
+        dataset_id=dataset_id,
+        user_id=dataset_user,
+        name="Sales Dataset",
+        original_filename="sales.csv",
+        storage_key=f"{dataset_user}/{dataset_id.hex}.csv",
+        file_format="csv",
+        mime_type="text/csv",
+        file_size_bytes=1024,
+        checksum_sha256="a" * 64,
+        profile=build_test_profile(),
+    )
+
+    result = await get_ready_dataset_for_user(
+        db_pool,
+        dataset_id,
+        dataset_user,
+    )
+
+    assert result is not None
+    assert result["id"] == dataset_id
+    assert result["user_id"] == dataset_user
+    assert result["name"] == "Sales Dataset"
+    assert result["storage_key"] == f"{dataset_user}/{dataset_id.hex}.csv"
+    assert result["status"] == "ready"
+
+
+@pytest.mark.asyncio
+async def test_get_ready_dataset_for_user_rejects_another_user(
+    db_pool,
+    dataset_user,
+) -> None:
+    dataset_id = uuid4()
+    another_user_id = uuid4()
+
+    await create_dataset_record(
+        db_pool,
+        dataset_id=dataset_id,
+        user_id=dataset_user,
+        name="Private Dataset",
+        original_filename="private.csv",
+        storage_key=f"{dataset_user}/{dataset_id.hex}.csv",
+        file_format="csv",
+        mime_type="text/csv",
+        file_size_bytes=1024,
+        checksum_sha256="b" * 64,
+        profile=build_test_profile(),
+    )
+
+    result = await get_ready_dataset_for_user(
+        db_pool,
+        dataset_id,
+        another_user_id,
+    )
+
+    assert result is None
+
+
+@pytest.mark.asyncio
+async def test_get_ready_dataset_for_user_rejects_non_ready_and_missing_datasets(
+    db_pool,
+    dataset_user,
+) -> None:
+    dataset_id = uuid4()
+
+    await create_dataset_record(
+        db_pool,
+        dataset_id=dataset_id,
+        user_id=dataset_user,
+        name="Pending Dataset",
+        original_filename="pending.csv",
+        storage_key=f"{dataset_user}/{dataset_id.hex}.csv",
+        file_format="csv",
+        mime_type="text/csv",
+        file_size_bytes=1024,
+        checksum_sha256="c" * 64,
+        profile=build_test_profile(),
+    )
+
+    await db_pool.execute(
+        """
+        UPDATE datasets
+        SET status = 'uploaded'
+        WHERE id = $1
+        """,
+        dataset_id,
+    )
+
+    non_ready_result = await get_ready_dataset_for_user(
+        db_pool,
+        dataset_id,
+        dataset_user,
+    )
+
+    missing_result = await get_ready_dataset_for_user(
+        db_pool,
+        uuid4(),
+        dataset_user,
+    )
+
+    assert non_ready_result is None
+    assert missing_result is None
+
+
+@pytest.mark.asyncio
+async def test_get_dataset_columns_returns_owned_columns_in_order(
+    db_pool,
+    dataset_user,
+) -> None:
+    dataset_id = uuid4()
+
+    await create_dataset_record(
+        db_pool,
+        dataset_id=dataset_id,
+        user_id=dataset_user,
+        name="Sales Dataset",
+        original_filename="sales.csv",
+        storage_key=f"{dataset_user}/{dataset_id.hex}.csv",
+        file_format="csv",
+        mime_type="text/csv",
+        file_size_bytes=1024,
+        checksum_sha256="a" * 64,
+        profile=build_test_profile(),
+    )
+
+    columns = await get_dataset_columns(
+        db_pool,
+        dataset_id,
+        dataset_user,
+    )
+
+    assert len(columns) == 2
+    assert [column["ordinal_position"] for column in columns] == [0, 1]
+    assert [column["normalized_name"] for column in columns] == [
+        "product",
+        "revenue",
+    ]
+    assert [column["inferred_type"] for column in columns] == [
+        "string",
+        "number",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_get_dataset_columns_rejects_another_user(
+    db_pool,
+    dataset_user,
+) -> None:
+    dataset_id = uuid4()
+    another_user_id = uuid4()
+
+    await create_dataset_record(
+        db_pool,
+        dataset_id=dataset_id,
+        user_id=dataset_user,
+        name="Private Dataset",
+        original_filename="private.csv",
+        storage_key=f"{dataset_user}/{dataset_id.hex}.csv",
+        file_format="csv",
+        mime_type="text/csv",
+        file_size_bytes=1024,
+        checksum_sha256="b" * 64,
+        profile=build_test_profile(),
+    )
+
+    columns = await get_dataset_columns(
+        db_pool,
+        dataset_id,
+        another_user_id,
+    )
+
+    assert columns == []
+
+
+@pytest.mark.asyncio
+async def test_get_dataset_columns_rejects_non_ready_and_missing_datasets(
+    db_pool,
+    dataset_user,
+) -> None:
+    dataset_id = uuid4()
+
+    await create_dataset_record(
+        db_pool,
+        dataset_id=dataset_id,
+        user_id=dataset_user,
+        name="Pending Dataset",
+        original_filename="pending.csv",
+        storage_key=f"{dataset_user}/{dataset_id.hex}.csv",
+        file_format="csv",
+        mime_type="text/csv",
+        file_size_bytes=1024,
+        checksum_sha256="c" * 64,
+        profile=build_test_profile(),
+    )
+
+    await db_pool.execute(
+        """
+        UPDATE datasets
+        SET status = 'uploaded'
+        WHERE id = $1
+        """,
+        dataset_id,
+    )
+
+    non_ready_columns = await get_dataset_columns(
+        db_pool,
+        dataset_id,
+        dataset_user,
+    )
+
+    missing_columns = await get_dataset_columns(
+        db_pool,
+        uuid4(),
+        dataset_user,
+    )
+
+    assert non_ready_columns == []
+    assert missing_columns == []

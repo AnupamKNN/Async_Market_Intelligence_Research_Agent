@@ -13,11 +13,16 @@ from market_intelligence.cache.client import (
 )
 from market_intelligence.core.config import Settings
 from market_intelligence.db.pool import create_database_pool
+from market_intelligence.db.repositories.datasets import (
+    get_dataset_columns,
+    get_ready_dataset_for_user,
+)
 from market_intelligence.db.repositories.research_jobs import (
     DEFAULT_LEASE_DURATION_SECONDS,
     claim_research_job,
     complete_research_job,
     get_research_job,
+    get_research_job_execution_context,
     heartbeat_research_job,
     initialize_research_jobs,
     retry_research_job,
@@ -26,6 +31,21 @@ from market_intelligence.mcp.langchain_bridge import MCPToolBridge
 from market_intelligence.orchestration.graph import build_research_graph
 from market_intelligence.orchestration.visualizations import (
     build_research_visualizations,
+)
+from market_intelligence.services.dataset_analytics_context import (
+    UploadedDatasetContext,
+)
+from market_intelligence.services.dataset_ingestion import (
+    resolve_registered_dataset_file,
+)
+from market_intelligence.services.reference_image_analyzer import (
+    analyze_reference_images,
+)
+from market_intelligence.services.reference_image_context import (
+    load_verified_reference_images,
+)
+from market_intelligence.services.research_model_selection import (
+    resolve_research_model_settings,
 )
 from market_intelligence.services.research_outbox_publisher import (
     run_outbox_publisher,
@@ -55,6 +75,7 @@ CANCELLATION_POLL_INTERVAL_SECONDS = 1.0
 
 class LeaseLostError(RuntimeError):
     """Raised when a worker no longer owns its job lease."""
+
 
 class JobCancelledError(RuntimeError):
     """Raised when a user cancels an active research job."""
@@ -114,13 +135,10 @@ async def maintain_job_lease(
             job = await get_research_job(pool, job_id)
 
             if job is not None and job["status"] == "cancelled":
-                raise JobCancelledError(
-                    f"Research job {job_id} was cancelled by the user."
-                )
+                raise JobCancelledError(f"Research job {job_id} was cancelled by the user.")
 
-            raise LeaseLostError(
-                f"Worker no longer owns the lease for job {job_id}."
-            )
+            raise LeaseLostError(f"Worker no longer owns the lease for job {job_id}.")
+
 
 async def monitor_job_cancellation(
     pool: Any,
@@ -147,21 +165,16 @@ async def monitor_job_cancellation(
             continue
 
         if job is None:
-            raise LeaseLostError(
-                f"Research job {job_id} no longer exists."
-            )
+            raise LeaseLostError(f"Research job {job_id} no longer exists.")
 
         current_status = job["status"]
 
         if current_status == "cancelled":
-            raise JobCancelledError(
-                f"Research job {job_id} was cancelled by the user."
-            )
+            raise JobCancelledError(f"Research job {job_id} was cancelled by the user.")
 
         if current_status != "running":
             raise LeaseLostError(
-                f"Research job {job_id} is no longer running. "
-                f"Current status: {current_status}."
+                f"Research job {job_id} is no longer running. Current status: {current_status}."
             )
 
 
@@ -266,21 +279,83 @@ async def maintain_redis_pending_message(
                 job_id,
             )
 
+async def prepare_research_graph_input(
+    payload: dict[str, Any],
+    settings: Settings,
+    *,
+    pool: Any | None,
+    job_owner_id: UUID | None,
+) -> dict[str, Any]:
+    """
+    Prepare graph input while keeping reference-image files outside graph state.
+
+    Only the validated dashboard design specification is forwarded to
+    LangGraph. Image IDs, paths, bytes and model-selection metadata stay out.
+    """
+
+    graph_payload = dict(payload)
+
+    reference_image_ids = graph_payload.pop("reference_image_ids", [])
+
+    # These fields configure execution, not graph state.
+    graph_payload.pop("model_provider", None)
+    graph_payload.pop("model_id", None)
+
+    # Never accept a client-supplied design specification.
+    graph_payload.pop("dashboard_design_spec", None)
+
+    if not reference_image_ids:
+        return graph_payload
+
+    if pool is None:
+        raise RuntimeError(
+            "Database access is required to process reference images."
+        )
+
+    verified_images = await load_verified_reference_images(
+        pool,
+        reference_image_ids,
+        job_owner_id,
+        settings,
+    )
+
+    design_spec = await analyze_reference_images(
+        settings,
+        verified_images,
+    )
+
+    graph_payload["dashboard_design_spec"] = design_spec.model_dump(
+        mode="json"
+    )
+
+    return graph_payload
 
 async def execute_research_graph(
     job_id: UUID,
     payload: dict[str, Any],
     settings: Settings,
     redis: Any,
+    *,
+    uploaded_dataset_context: UploadedDatasetContext | None = None,
+    pool: Any | None = None,
+    job_owner_id: UUID | None = None,
 ) -> dict[str, Any]:
     """
     Execute the LangGraph research workflow and publish progress events.
     """
 
+    graph_input = await prepare_research_graph_input(
+        payload,
+        settings,
+        pool=pool,
+        job_owner_id=job_owner_id,
+    )
+
     async with MCPToolBridge() as bridge:
         graph = build_research_graph(
             bridge.tools,
             settings=settings,
+            uploaded_dataset_context=uploaded_dataset_context,
         )
 
         final_state: dict[str, Any] = {}
@@ -308,6 +383,11 @@ async def execute_research_graph(
                 "Quantitative analysis completed.",
             ),
             (
+                "uploaded_dataset_analytics",
+                "uploaded_dataset_analytics",
+                "Uploaded dataset analytics completed.",
+            ),
+            (
                 "collector_findings",
                 "evidence_assessment",
                 "Evidence assessment completed.",
@@ -320,7 +400,7 @@ async def execute_research_graph(
         ]
 
         async for snapshot in graph.astream(
-            payload,
+            graph_input,
             stream_mode="values",
         ):
             final_state = snapshot
@@ -349,9 +429,7 @@ async def execute_research_graph(
         if not isinstance(internal_data, dict):
             internal_data = {}
 
-        visualizations = build_research_visualizations(
-            internal_data
-        )
+        visualizations = build_research_visualizations(internal_data)
 
         return {
             "report": report,
@@ -359,9 +437,16 @@ async def execute_research_graph(
             "collector_findings": final_state.get("collector_findings"),
             "evidence_grade": final_state.get("evidence_grade"),
             "quantitative_analysis": final_state.get("quantitative_analysis"),
+            "uploaded_dataset_analytics_plan": final_state.get("uploaded_dataset_analytics_plan"),
+            "uploaded_dataset_analytics": final_state.get("uploaded_dataset_analytics"),
+            "uploaded_dataset_analytics_status": final_state.get(
+                "uploaded_dataset_analytics_status"
+            ),
             "visualizations": visualizations,
+            "dashboard_design_spec": final_state.get("dashboard_design_spec"),
             "errors": final_state.get("errors", []),
         }
+
 
 async def execute_with_heartbeat(
     job_id: UUID,
@@ -372,6 +457,9 @@ async def execute_with_heartbeat(
     pool: Any,
     message_id: str | bytes | None = None,
     consumer_name: str | None = None,
+    *,
+    uploaded_dataset_context: UploadedDatasetContext | None = None,
+    job_owner_id: UUID | None = None,
 ) -> dict[str, Any]:
     """
     Run the research graph while maintaining its PostgreSQL lease
@@ -387,6 +475,9 @@ async def execute_with_heartbeat(
             payload,
             settings,
             redis,
+            uploaded_dataset_context=uploaded_dataset_context,
+            pool=pool,
+            job_owner_id=job_owner_id,
         ),
         name=f"research-execution-{job_id}",
     )
@@ -449,9 +540,7 @@ async def execute_with_heartbeat(
         for task in done:
             task.result()
 
-        raise LeaseLostError(
-            f"A heartbeat stopped unexpectedly for job {job_id}."
-        )
+        raise LeaseLostError(f"A heartbeat stopped unexpectedly for job {job_id}.")
 
     finally:
         for task in tasks:
@@ -561,6 +650,88 @@ async def process_research_job(
     )
 
     try:
+        # PostgreSQL is authoritative for the job owner and request payload.
+        # Never use the Redis-delivered payload to resolve user datasets.
+        execution_context = await get_research_job_execution_context(
+            pool,
+            job_id,
+        )
+
+        if execution_context is None:
+            raise RuntimeError(f"Research job {job_id} disappeared after it was claimed.")
+
+        payload = execution_context["request_payload"]
+        job_owner_id = execution_context["user_id"]
+        effective_settings = resolve_research_model_settings(
+            settings,
+            payload,
+        )
+
+        uploaded_dataset_context: UploadedDatasetContext | None = None
+
+        dataset_id_value = payload.get("dataset_id")
+
+        if dataset_id_value is not None:
+            try:
+                dataset_id = UUID(str(dataset_id_value))
+            except (TypeError, ValueError, AttributeError) as exc:
+                raise ValueError("Research job contains an invalid dataset ID.") from exc
+
+            if job_owner_id is None:
+                raise ValueError(
+                    "A research job without an owner cannot access an uploaded dataset."
+                )
+
+            dataset_record = await get_ready_dataset_for_user(
+                pool,
+                dataset_id,
+                job_owner_id,
+            )
+
+            if dataset_record is None:
+                raise ValueError(
+                    "The research job references a dataset that is missing, "
+                    "not ready, or not owned by the job owner."
+                )
+
+            # Verify the stored file against its registered metadata.
+            # This checks its storage location, file size and SHA-256 checksum.
+            dataset_path = await resolve_registered_dataset_file(
+                dataset_record,
+                expected_user_id=job_owner_id,
+                settings=settings,
+            )
+
+            column_records = await get_dataset_columns(
+                pool,
+                dataset_id,
+                job_owner_id,
+            )
+            if len(column_records) != dataset_record["column_count"]:
+                raise ValueError(
+                    "Registered dataset column metadata does not match "
+                    "the dataset's recorded column count."
+                )
+
+            uploaded_dataset_context = UploadedDatasetContext(
+                dataset_id=dataset_id,
+                dataset_name=dataset_record["name"],
+                file_path=dataset_path,
+                file_format=dataset_record["file_format"],
+                row_count=dataset_record["row_count"],
+                column_count=dataset_record["column_count"],
+                columns=tuple(dict(column) for column in column_records),
+            )
+
+            if not column_records:
+                raise ValueError("The uploaded dataset does not contain registered columns.")
+
+            logger.info(
+                "Validated uploaded dataset %s for research job %s with %s columns.",
+                dataset_id,
+                job_id,
+                len(column_records),
+            )
         await publish_event_best_effort(
             redis,
             job_id,
@@ -575,11 +746,13 @@ async def process_research_job(
             job_id,
             lease_token,
             payload,
-            settings,
+            effective_settings,
             redis,
             pool,
             message_id=message_id,
             consumer_name=worker_id,
+            uploaded_dataset_context=uploaded_dataset_context,
+            job_owner_id=job_owner_id
         )
 
         persisted = await complete_research_job(
@@ -642,8 +815,7 @@ async def process_research_job(
         )
     except JobCancelledError:
         logger.info(
-            "Research job %s was cancelled. "
-            "Stopping execution without retrying.",
+            "Research job %s was cancelled. Stopping execution without retrying.",
             job_id,
         )
 

@@ -3,7 +3,7 @@
 import csv
 import hashlib
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -190,21 +190,16 @@ def _merge_types(
     return "string"
 
 
-def _profile_records(
-    raw_headers: Sequence[object],
+def _iter_validated_records(
     records: Iterable[Sequence[object]],
+    columns: Sequence[_ColumnState],
     *,
     max_rows: int,
-    max_columns: int,
-    distinct_limit: int,
-    max_total_distinct_values: int,
-) -> DatasetProfile:
-    """Profile rows without loading the complete dataset into memory."""
+) -> Iterator[list[object]]:
+    """Yield normalized-width, non-empty records while enforcing row limits."""
 
-    columns = _prepare_columns(raw_headers, max_columns)
     column_count = len(columns)
     row_count = 0
-    total_distinct_values = 0
 
     for row_number, record in enumerate(records, start=2):
         values = list(record)
@@ -228,6 +223,51 @@ def _profile_records(
         if row_count > max_rows:
             raise DatasetParseError(f"The dataset exceeds the maximum of {max_rows} rows.")
 
+        yield values
+
+
+def _iter_records_as_dicts(
+    raw_headers: Sequence[object],
+    records: Iterable[Sequence[object]],
+    *,
+    max_rows: int,
+    max_columns: int,
+) -> Iterator[dict[str, object]]:
+    """Yield one validated record at a time using normalized column names."""
+
+    columns = _prepare_columns(raw_headers, max_columns)
+
+    for values in _iter_validated_records(
+        records,
+        columns,
+        max_rows=max_rows,
+    ):
+        yield {column.normalized_name: value for column, value in zip(columns, values, strict=True)}
+
+
+def _profile_records(
+    raw_headers: Sequence[object],
+    records: Iterable[Sequence[object]],
+    *,
+    max_rows: int,
+    max_columns: int,
+    distinct_limit: int,
+    max_total_distinct_values: int,
+) -> DatasetProfile:
+    """Profile rows without loading the complete dataset into memory."""
+
+    columns = _prepare_columns(raw_headers, max_columns)
+    column_count = len(columns)
+    row_count = 0
+    total_distinct_values = 0
+
+    for values in _iter_validated_records(
+        records,
+        columns,
+        max_rows=max_rows,
+    ):
+        row_count += 1
+
         for column, value in zip(columns, values, strict=True):
             if _is_null(value):
                 column.null_count += 1
@@ -248,10 +288,8 @@ def _profile_records(
                         len(column.distinct_values) >= distinct_limit
                         or total_distinct_values >= max_total_distinct_values
                     ):
-                        # Cardinality is now unknown, so release retained digests.
                         total_distinct_values -= len(column.distinct_values)
                         column.distinct_values = None
-
                     else:
                         column.distinct_values.add(distinct_key)
                         total_distinct_values += 1
@@ -331,6 +369,50 @@ def _profile_csv(
         )
 
 
+def _iter_csv_records(
+    path: Path,
+    *,
+    max_rows: int,
+    max_columns: int,
+) -> Iterator[dict[str, object]]:
+    """Stream validated CSV records."""
+
+    try:
+        with path.open("r", encoding="utf-8-sig", newline="") as file:
+            sample = file.read(8192)
+
+            if not sample.strip():
+                raise DatasetParseError("The uploaded CSV file is empty.")
+
+            file.seek(0)
+
+            try:
+                dialect = csv.Sniffer().sniff(
+                    sample,
+                    delimiters=",;\t|",
+                )
+            except csv.Error:
+                dialect = csv.excel
+
+            reader = csv.reader(file, dialect, strict=True)
+            headers = next(reader, None)
+
+            if headers is None:
+                raise DatasetParseError("The CSV file does not contain a header row.")
+
+            yield from _iter_records_as_dicts(
+                headers,
+                reader,
+                max_rows=max_rows,
+                max_columns=max_columns,
+            )
+
+    except csv.Error as exc:
+        raise DatasetParseError("The CSV file contains malformed records.") from exc
+    except UnicodeDecodeError as exc:
+        raise DatasetParseError("The CSV file contains invalid UTF-8 text.") from exc
+
+
 def _validate_xlsx_archive(
     path: Path,
     max_uncompressed_bytes: int,
@@ -375,6 +457,37 @@ def _validate_xlsx_archive(
 
     except BadZipFile as exc:
         raise DatasetParseError("The uploaded file is not a valid XLSX workbook.") from exc
+
+
+def _iter_xlsx_values(
+    records: Iterable[Sequence[object]],
+) -> Iterator[list[object]]:
+    """Preserve date-only versus datetime Excel cell semantics."""
+
+    for row in records:
+        values = []
+
+        for cell in row:
+            value = cell.value
+
+            if isinstance(value, datetime) and cell.is_date:
+                number_format = re.sub(
+                    r'"[^"]*"|\\.',
+                    "",
+                    cell.number_format or "",
+                )
+
+                has_time_component = bool(
+                    re.search(r"[hHsS]", number_format)
+                    or re.search(r"(?i)AM/PM|A/P", number_format)
+                )
+
+                if not has_time_component:
+                    value = value.date()
+
+            values.append(value)
+
+        yield values
 
 
 def _profile_xlsx(
@@ -423,41 +536,69 @@ def _profile_xlsx(
 
             headers = [cell.value for cell in header_cells]
 
-            def iter_values():
-                """Preserve date-only versus datetime Excel cell semantics."""
-
-                for row in records:
-                    values = []
-
-                    for cell in row:
-                        value = cell.value
-
-                        if isinstance(value, datetime) and cell.is_date:
-                            number_format = re.sub(
-                                r'"[^"]*"|\\.',
-                                "",
-                                cell.number_format or "",
-                            )
-
-                            has_time_component = bool(
-                                re.search(r"[hHsS]", number_format)
-                                or re.search(r"(?i)AM/PM|A/P", number_format)
-                            )
-
-                            if not has_time_component:
-                                value = value.date()
-
-                        values.append(value)
-
-                    yield values
-
             return _profile_records(
                 headers,
-                iter_values(),
+                _iter_xlsx_values(records),
                 max_rows=max_rows,
                 max_columns=max_columns,
                 distinct_limit=distinct_limit,
                 max_total_distinct_values=max_total_distinct_values,
+            )
+
+        finally:
+            workbook.close()
+
+
+def _iter_xlsx_records(
+    path: Path,
+    *,
+    max_rows: int,
+    max_columns: int,
+    max_xlsx_uncompressed_bytes: int,
+) -> Iterator[dict[str, object]]:
+    """Stream validated records from the first worksheet of an XLSX workbook."""
+
+    _validate_xlsx_archive(
+        path,
+        max_xlsx_uncompressed_bytes,
+    )
+
+    with path.open("rb") as source:
+        workbook = load_workbook(
+            source,
+            read_only=True,
+            data_only=True,
+        )
+
+        try:
+            if not workbook.worksheets:
+                raise DatasetParseError("The Excel workbook does not contain a worksheet.")
+
+            worksheet = workbook.worksheets[0]
+
+            if worksheet.max_column is not None and worksheet.max_column > max_columns:
+                raise DatasetParseError(
+                    f"The Excel worksheet exceeds the maximum of {max_columns} columns."
+                )
+
+            if worksheet.max_row is not None and worksheet.max_row > max_rows + 1:
+                raise DatasetParseError(
+                    f"The Excel worksheet exceeds the maximum of {max_rows} data rows."
+                )
+
+            records = worksheet.iter_rows()
+            header_cells = next(records, None)
+
+            if header_cells is None:
+                raise DatasetParseError("The Excel worksheet does not contain column headers.")
+
+            headers = [cell.value for cell in header_cells]
+
+            yield from _iter_records_as_dicts(
+                headers,
+                _iter_xlsx_values(records),
+                max_rows=max_rows,
+                max_columns=max_columns,
             )
 
         finally:
@@ -514,6 +655,56 @@ def profile_dataset_file(
         raise
 
     except (
+        csv.Error,
+        UnicodeDecodeError,
+        OSError,
+        ValueError,
+        InvalidFileException,
+    ) as exc:
+        raise DatasetParseError("Unable to parse the uploaded dataset file.") from exc
+
+
+def iter_dataset_records(
+    path: Path,
+    file_format: Literal["csv", "xlsx"],
+    *,
+    max_rows: int = MAX_DATASET_ROWS,
+    max_columns: int = MAX_DATASET_COLUMNS,
+    max_xlsx_uncompressed_bytes: int = MAX_XLSX_UNCOMPRESSED_BYTES,
+) -> Iterator[dict[str, object]]:
+    """Iterate through validated dataset records without loading them all."""
+
+    if not path.is_file():
+        raise DatasetParseError("The dataset file does not exist.")
+
+    if max_rows < 1 or max_columns < 1 or max_xlsx_uncompressed_bytes < 1:
+        raise ValueError("Parser limits must be positive integers.")
+
+    try:
+        if file_format == "csv":
+            yield from _iter_csv_records(
+                path,
+                max_rows=max_rows,
+                max_columns=max_columns,
+            )
+            return
+
+        if file_format == "xlsx":
+            yield from _iter_xlsx_records(
+                path,
+                max_rows=max_rows,
+                max_columns=max_columns,
+                max_xlsx_uncompressed_bytes=max_xlsx_uncompressed_bytes,
+            )
+            return
+
+        raise DatasetParseError("Unsupported dataset format.")
+
+    except DatasetParseError:
+        raise
+
+    except (
+        BadZipFile,
         csv.Error,
         UnicodeDecodeError,
         OSError,

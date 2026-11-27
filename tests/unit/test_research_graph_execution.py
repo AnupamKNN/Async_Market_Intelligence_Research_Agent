@@ -1,12 +1,231 @@
 """Execution tests for the compiled market research graph."""
 
 import asyncio
+import json
+from pathlib import Path
+from uuid import uuid4
 
+import pytest
 from langchain_core.tools import StructuredTool
 
 from market_intelligence.core.config import Settings
+from market_intelligence.orchestration import (
+    analyst as analyst_module,
+)
+from market_intelligence.orchestration import (
+    collector as collector_module,
+)
+from market_intelligence.orchestration import (
+    graph as graph_module,
+)
+from market_intelligence.orchestration import (
+    supervisor as supervisor_module,
+)
 from market_intelligence.orchestration.graph import build_research_graph
+from market_intelligence.schemas.analyst import AnalystFindings
+from market_intelligence.schemas.collector import CollectorObjectiveResponse
+from market_intelligence.schemas.supervisor import SupervisorPlan
+from market_intelligence.services.dataset_analytics_context import (
+    UploadedDatasetContext,
+)
 
+TEST_RESEARCH_OBJECTIVES = [
+    (
+        "Summarize overall retail purchasing patterns in the UCI "
+        "Online Retail dataset."
+    ),
+    (
+        "Identify top-selling products and categories to characterize "
+        "customer purchasing behavior."
+    ),
+    (
+        "Examine customer-level purchasing patterns such as repeat "
+        "purchases and order frequency."
+    ),
+    (
+        "Compare internal retail sales trends with external "
+        "macroeconomic and market conditions during the dataset period."
+    ),
+    (
+        "Assess how external economic indicators and market news "
+        "may have influenced observed retail purchasing patterns."
+    ),
+]
+
+
+class FakeResearchStructuredModel:
+    """Deterministic structured-output model for graph execution tests."""
+
+    def __init__(self):
+        self.schema = None
+        self.include_raw = False
+
+    def bind(self, **kwargs):
+        self.schema = kwargs.get("format")
+        self.include_raw = False
+        return self
+
+    def with_structured_output(self, schema, **kwargs):
+        self.schema = schema
+        self.include_raw = kwargs.get("include_raw", False)
+        return self
+
+    def _matches_schema(self, schema_type):
+        return self.schema is schema_type or (
+            isinstance(self.schema, dict)
+            and self.schema.get("title") == schema_type.__name__
+        )
+
+    def _format_response(self, payload):
+        if hasattr(payload, "model_dump"):
+            payload = payload.model_dump(mode="json")
+
+        if self.include_raw:
+            return {
+                "raw": None,
+                "parsed": payload,
+                "parsing_error": None,
+            }
+
+        return payload
+
+    async def ainvoke(self, messages):
+        """Return deterministic responses matching each agent schema."""
+
+        is_supervisor_schema = (
+            self.schema is SupervisorPlan
+            or (
+                isinstance(self.schema, dict)
+                and self.schema.get("title") == "SupervisorPlan"
+            )
+        )
+
+        if is_supervisor_schema:
+            payload = SupervisorPlan(
+                sources=["internal", "external"],
+                fred_series_ids=["RSAFS"],
+                news_query="retail purchasing patterns",
+                analysis_objectives=TEST_RESEARCH_OBJECTIVES,
+                rationale="Deterministic research plan for testing.",
+            ).model_dump(mode="json")
+
+            if self.include_raw:
+                return {
+                    "raw": None,
+                    "parsed": payload,
+                    "parsing_error": None,
+                }
+
+            return payload
+
+        content = messages[-1].content
+
+        if self._matches_schema(CollectorObjectiveResponse):
+            start_marker = "Original objective:\n"
+            end_marker = "\n\nRetrieved objective-specific evidence:"
+
+            if start_marker not in content or end_marker not in content:
+                raise AssertionError(
+                    "Collector prompt does not match the expected structure."
+                )
+
+            objective_json = content.split(start_marker, 1)[1].split(
+                end_marker,
+                1,
+            )[0]
+
+            objective = json.loads(objective_json)
+
+            return self._format_response(
+                CollectorObjectiveResponse(
+                    objective=objective,
+                    status="unsupported",
+                    evidence_ids=[],
+                    explanation=(
+                        "The deterministic test model does not make "
+                        "unsupported factual claims."
+                    ),
+                )
+            )
+
+        if self._matches_schema(AnalystFindings):
+            payload = json.loads(content)
+
+            findings = []
+
+            for task in payload["objective_tasks"]:
+                allowed_statuses = task["allowed_analyst_statuses"]
+
+                status = (
+                    "unsupported"
+                    if "unsupported" in allowed_statuses
+                    else allowed_statuses[0]
+                )
+
+                findings.append(
+                    {
+                        "objective": task["objective_id"],
+                        "status": status,
+                        "finding": (
+                            "The available evidence does not establish "
+                            "this objective."
+                        ),
+                        "supporting_fields": [],
+                        "business_implication": (
+                            "No specific business implication can be "
+                            "established from the available evidence."
+                        ),
+                        "limitation": (
+                            "The conclusion is limited by the available "
+                            "evidence and source coverage."
+                        ),
+                    }
+                )
+
+            return self._format_response(
+                AnalystFindings.model_validate(
+                    {
+                        "executive_summary": (
+                            "The analysis was evaluated using the available "
+                            "evidence and source coverage."
+                        ),
+                        "findings": findings,
+                        "recommendations": [],
+                        "limitations": [],
+                        "confidence": "low",
+                    }
+                )
+            )
+
+        raise AssertionError(
+            f"Unexpected structured-output schema: {self.schema}"
+        )
+
+
+@pytest.fixture(autouse=True)
+def isolate_research_graph_llms(monkeypatch):
+    """Prevent research graph tests from making external LLM requests."""
+
+    def fake_create_chat_model(settings, **kwargs):
+        return FakeResearchStructuredModel()
+
+    monkeypatch.setattr(
+        supervisor_module,
+        "create_chat_model",
+        fake_create_chat_model,
+    )
+
+    monkeypatch.setattr(
+        collector_module,
+        "create_chat_model",
+        fake_create_chat_model,
+    )
+
+    monkeypatch.setattr(
+        analyst_module,
+        "create_chat_model",
+        fake_create_chat_model,
+    )
 
 def build_mock_tools(news_responses=None, news_queries=None):
     calls_started = set()
@@ -100,7 +319,26 @@ def build_mock_tools(news_responses=None, news_queries=None):
         sort_order: str,
         units: str,
     ):
-        return {"observations": []}
+        """Return a valid mock response matching the production FRED contract."""
+
+        return {
+            "provider": "Federal Reserve Bank of St. Louis - FRED",
+            "source_url": f"https://fred.stlouisfed.org/series/{series_id}",
+            "retrieved_at_utc": "2026-11-25T10:00:00+00:00",
+            "series": {
+                "id": series_id,
+                "title": f"Mock FRED series {series_id}",
+                "frequency": "Monthly",
+                "units": "Millions of Dollars",
+                "seasonal_adjustment": "Seasonally Adjusted",
+                "observation_start": observation_start,
+                "observation_end": observation_end,
+                "last_updated": "2026-11-25",
+            },
+            "requested_transformation": units,
+            "returned_observations": 0,
+            "observations": [],
+        }
 
     async def market_news(
         query: str,
@@ -244,7 +482,10 @@ async def test_crag_retries_and_accepts_corrected_evidence():
         news_queries=news_queries,
     )
 
-    graph = build_research_graph(tools, settings=Settings(),)
+    graph = build_research_graph(
+        tools,
+        settings=Settings(),
+    )
 
     result = await graph.ainvoke(
         {
@@ -269,9 +510,16 @@ async def test_crag_retries_and_accepts_corrected_evidence():
     assert result["crag_status"] == "sufficient"
     assert result["research_quality"]["comparison_candidates"] == 1
 
-    # The initial and corrective evidence are both retained.
+    # The initial and corrective GNews evidence are both retained.
     assert len(result["external_evidence"]) == 2
-    assert len(result["external_bundles"]) == 2
+
+    gnews_bundles = [
+        bundle
+        for bundle in result["external_bundles"]
+        if bundle["provider"] == "GNews"
+    ]
+
+    assert len(gnews_bundles) == 2
     assert result["errors"] == []
 
 
@@ -293,7 +541,10 @@ async def test_crag_stops_after_two_retries_and_deduplicates_evidence():
         news_queries=news_queries,
     )
 
-    graph = build_research_graph(tools, settings=Settings(),)
+    graph = build_research_graph(
+        tools,
+        settings=Settings(),
+    )
 
     result = await graph.ainvoke(
         {
@@ -318,3 +569,176 @@ async def test_crag_stops_after_two_retries_and_deduplicates_evidence():
     assert result["internal_data"]["sales_summary"]["net_line_value"] == "900.00"
     assert result["quantitative_analysis"]["status"] == "validated"
     assert result["errors"] == []
+
+
+async def test_uploaded_dataset_analytics_graph_execution(
+    monkeypatch,
+    tmp_path: Path,
+):
+    """Uploaded dataset analytics executes without exposing its private path."""
+
+    dataset_path = tmp_path / "private_sales.csv"
+
+    dataset_path.write_text(
+        "Region,Sales Amount\n"
+        "North | West,10.5\n"
+        "South,7.25\n"
+        "North | West,5.25\n",
+        encoding="utf-8",
+    )
+
+    columns = (
+        {
+            "column_name": "Region",
+            "normalized_name": "region",
+            "inferred_type": "string",
+            "null_count": 0,
+            "distinct_count": 2,
+        },
+        {
+            "column_name": "Sales Amount",
+            "normalized_name": "sales_amount",
+            "inferred_type": "number",
+            "null_count": 0,
+            "distinct_count": 3,
+        },
+    )
+
+    dataset_context = UploadedDatasetContext(
+        dataset_id=uuid4(),
+        dataset_name="Private Sales Dataset",
+        file_path=dataset_path,
+        file_format="csv",
+        row_count=3,
+        column_count=2,
+        columns=columns,
+    )
+
+    planner_states = []
+
+    async def fake_supervisor(state):
+        return {
+            "retrieval_mode": "internal_only",
+            "include_internal": True,
+            "include_external": False,
+            "include_news": False,
+            "planned_fred_series": [],
+            "planned_news_query": None,
+            "planned_historical_fred_series": [],
+            "planned_current_fred_series": [],
+            "target_geography": None,
+            "supervisor_decision": {
+                "sources": ["internal"],
+                "analysis_objectives": ["Analyze sales by region."],
+                "rationale": "Use internal dataset analytics.",
+            },
+        }
+
+    async def fake_dataset_planner(state):
+        # The private file context must not be part of graph state.
+        planner_states.append(dict(state))
+
+        return {
+            "uploaded_dataset_analytics_plan": {
+                "group_by": ["region"],
+                "aggregations": [
+                    {
+                        "name": "total_sales",
+                        "operation": "sum",
+                        "column": "sales_amount",
+                    }
+                ],
+                "sort_by": [
+                    {
+                        "field": "total_sales",
+                        "direction": "desc",
+                    }
+                ],
+                "limit": 10,
+                "rationale": "Compare total sales by region.",
+            },
+            "uploaded_dataset_analytics_status": "planned",
+        }
+
+    # Keep this test independent of external LLM APIs.
+    monkeypatch.setattr(
+        graph_module,
+        "create_supervisor_node",
+        lambda settings: fake_supervisor,
+    )
+
+    monkeypatch.setattr(
+        graph_module,
+        "create_collector_node",
+        lambda settings: None,
+    )
+
+    monkeypatch.setattr(
+        graph_module,
+        "create_analyst_node",
+        lambda settings: None,
+    )
+
+    monkeypatch.setattr(
+        graph_module,
+        "create_dataset_analytics_planner_node",
+        lambda settings, context: fake_dataset_planner,
+    )
+
+    tools, calls_started = build_mock_tools()
+
+    graph = build_research_graph(
+        tools,
+        settings=Settings(),
+        uploaded_dataset_context=dataset_context,
+    )
+
+    result = await graph.ainvoke(
+        {
+            "question": "Compare total sales by region.",
+            "requested_sources": ["internal"],
+            "product_limit": 5,
+        }
+    )
+
+    # The existing internal retrieval pipeline remains operational.
+    assert calls_started == {"sales", "products", "monthly"}
+    assert result["retrieval_mode"] == "internal_only"
+
+    # The uploaded-dataset planner and executor both completed.
+    assert result["uploaded_dataset_analytics_status"] == "completed"
+
+    analytics = result["uploaded_dataset_analytics"]
+
+    assert analytics["status"] == "completed"
+    assert analytics["source_rows"] == 3
+    assert analytics["matched_rows"] == 3
+    assert analytics["group_count"] == 2
+
+    assert analytics["results"] == [
+        {
+            "region": "North | West",
+            "total_sales": "15.75",
+        },
+        {
+            "region": "South",
+            "total_sales": "7.25",
+        },
+    ]
+
+    # The planner received ordinary graph state, not the private context.
+    assert len(planner_states) == 1
+    assert str(dataset_path) not in repr(planner_states[0])
+
+    # The physical path and dataset identifier must not appear in graph state.
+    assert str(dataset_path) not in repr(result)
+    assert str(dataset_context.dataset_id) not in repr(result)
+
+    assert "uploaded_dataset_analytics_plan" in result
+    assert result["errors"] == []
+
+    assert "Uploaded dataset analytics" in result["report"]
+    assert "Private Sales Dataset" in result["report"]
+    assert "Source records scanned: 3" in result["report"]
+    assert "Records matching filters: 3" in result["report"]
+    assert "| North \\| West | 15.75 |" in result["report"]

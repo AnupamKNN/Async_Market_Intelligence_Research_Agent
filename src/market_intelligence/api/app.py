@@ -13,6 +13,10 @@ from market_intelligence.api.v1.endpoints.conversations import (
     router as conversations_router,
 )
 from market_intelligence.api.v1.endpoints.datasets import router as datasets_router
+from market_intelligence.api.v1.endpoints.models import router as models_router
+from market_intelligence.api.v1.endpoints.reference_images import (
+    router as reference_images_router,
+)
 from market_intelligence.api.v1.endpoints.research import router as research_router
 from market_intelligence.api.v1.endpoints.sentiment import router as sentiment_router
 from market_intelligence.cache.client import (
@@ -28,6 +32,9 @@ from market_intelligence.db.repositories.conversations import (
 )
 from market_intelligence.db.repositories.datasets import (
     initialize_dataset_tables,
+)
+from market_intelligence.db.repositories.reference_images import (
+    initialize_reference_image_tables,
 )
 from market_intelligence.db.repositories.research_jobs import (
     initialize_research_jobs,
@@ -68,6 +75,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         await initialize_auth_tables(db_pool)
         await initialize_research_conversations(db_pool)
         await initialize_dataset_tables(db_pool)
+        await initialize_research_jobs(db_pool)
+        await initialize_auth_tables(db_pool)
+        await initialize_research_conversations(db_pool)
+        await initialize_dataset_tables(db_pool)
+        await initialize_reference_image_tables(db_pool)
 
         app.state.db_pool = db_pool
         app.state.settings = settings
@@ -205,5 +217,14 @@ app.include_router(
 
 app.include_router(
     datasets_router,
+    prefix="/api/v1",
+)
+
+app.include_router(
+    reference_images_router,
+    prefix="/api/v1",
+)
+app.include_router(
+    models_router,
     prefix="/api/v1",
 )

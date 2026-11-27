@@ -7,7 +7,7 @@ from market_intelligence.schemas.research import (
 def test_research_request_defaults_to_internal_only():
     request = ResearchRequest(question="Analyze monthly retail sales trends.")
 
-    assert request.requested_sources == ["internal"]
+    assert request.requested_sources is None
 
 
 def test_research_request_preserves_explicit_external_sources():

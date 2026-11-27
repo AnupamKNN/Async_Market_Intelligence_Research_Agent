@@ -7,6 +7,7 @@ from openpyxl import Workbook
 
 from market_intelligence.ingestion.dataset_parser import (
     DatasetParseError,
+    iter_dataset_records,
     profile_dataset_file,
 )
 
@@ -309,15 +310,14 @@ def test_profile_csv_rejects_unclosed_quotes(
     ):
         profile_dataset_file(path, "csv")
 
+
 def test_profile_csv_enforces_dataset_wide_distinct_limit(
     tmp_path: Path,
 ) -> None:
     path = tmp_path / "aggregate_distinct.csv"
 
     path.write_text(
-        "product,region\n"
-        "Laptop,West\n"
-        "Keyboard,East\n",
+        "product,region\nLaptop,West\nKeyboard,East\n",
         encoding="utf-8",
     )
 
@@ -327,13 +327,190 @@ def test_profile_csv_enforces_dataset_wide_distinct_limit(
         max_total_distinct_values=2,
     )
 
-    columns = {
-        column.normalized_name: column
-        for column in profile.columns
-    }
+    columns = {column.normalized_name: column for column in profile.columns}
 
     # The first column exhausts its retained-value budget.
     assert columns["product"].distinct_count is None
 
     # The second column can still retain its exact count.
     assert columns["region"].distinct_count == 2
+
+
+def test_iter_csv_returns_normalized_records_and_handles_empty_values(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "streaming.csv"
+
+    path.write_text(
+        "Product Name,Units Sold,Region\nLaptop,5,West\n\nKeyboard\nMouse,3,East,\n,,\n",
+        encoding="utf-8",
+    )
+
+    records = list(iter_dataset_records(path, "csv"))
+
+    assert records == [
+        {
+            "product_name": "Laptop",
+            "units_sold": "5",
+            "region": "West",
+        },
+        {
+            "product_name": "Keyboard",
+            "units_sold": None,
+            "region": None,
+        },
+        {
+            "product_name": "Mouse",
+            "units_sold": "3",
+            "region": "East",
+        },
+    ]
+
+
+def test_iter_csv_rejects_duplicate_normalized_headers(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "duplicate.csv"
+
+    path.write_text(
+        "Order ID,order-id\n1,2\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(
+        DatasetParseError,
+        match="Duplicate column name",
+    ):
+        list(iter_dataset_records(path, "csv"))
+
+
+def test_iter_csv_rejects_extra_non_empty_values(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "extra_values.csv"
+
+    path.write_text(
+        "Product,Quantity\nLaptop,5,unexpected\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(
+        DatasetParseError,
+        match="more values than the header",
+    ):
+        list(iter_dataset_records(path, "csv"))
+
+
+def test_iter_csv_enforces_row_limit(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "row_limit.csv"
+
+    path.write_text(
+        "Product,Quantity\nLaptop,5\nKeyboard,8\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(
+        DatasetParseError,
+        match="maximum of 1 rows",
+    ):
+        list(
+            iter_dataset_records(
+                path,
+                "csv",
+                max_rows=1,
+            )
+        )
+
+
+def test_iter_csv_enforces_column_limit(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "column_limit.csv"
+
+    path.write_text(
+        "Product,Quantity,Region\nLaptop,5,West\n",
+        encoding="utf-8",
+    )
+
+    with pytest.raises(
+        DatasetParseError,
+        match="maximum of 2 columns",
+    ):
+        list(
+            iter_dataset_records(
+                path,
+                "csv",
+                max_columns=2,
+            )
+        )
+
+
+def test_iter_xlsx_preserves_date_and_datetime_values(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "streaming_dates.xlsx"
+
+    workbook = Workbook()
+    worksheet = workbook.active
+
+    worksheet.append(
+        [
+            "Product Name",
+            "Quantity",
+            "Order Date",
+            "Order Timestamp",
+        ]
+    )
+
+    worksheet.append(
+        [
+            "Laptop",
+            5,
+            date(2025, 1, 1),
+            datetime(2025, 1, 1, 14, 30, 45),
+        ]
+    )
+
+    worksheet["D2"].number_format = "yyyy-mm-dd hh:mm:ss"
+
+    workbook.save(path)
+
+    records = list(iter_dataset_records(path, "xlsx"))
+
+    assert len(records) == 1
+
+    record = records[0]
+
+    assert record["product_name"] == "Laptop"
+    assert record["quantity"] == 5
+    assert record["order_date"] == date(2025, 1, 1)
+    assert record["order_timestamp"] == datetime(2025, 1, 1, 14, 30, 45)
+
+
+def test_iter_xlsx_enforces_row_limit(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "row_limit.xlsx"
+
+    workbook = Workbook()
+    worksheet = workbook.active
+
+    worksheet.append(["Product"])
+    worksheet.append(["Laptop"])
+    worksheet.append(["Keyboard"])
+
+    workbook.save(path)
+
+    with pytest.raises(
+        DatasetParseError,
+        match="maximum of 1 data rows",
+    ):
+        list(
+            iter_dataset_records(
+                path,
+                "xlsx",
+                max_rows=1,
+            )
+        )
