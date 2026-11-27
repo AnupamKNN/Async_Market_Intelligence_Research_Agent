@@ -13,6 +13,7 @@ import { lazy, Suspense, type ReactNode } from "react";
 const LandingPage = lazy(() => import("./pages/LandingPage"));
 const LoginPage = lazy(() => import("./pages/LoginPage"));
 const WorkspacePage = lazy(() => import("./pages/WorkspacePage"));
+const DatasetsPage = lazy(() => import("./pages/DatasetsPage"));
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const { user, loading, authError } = useAuth();
@@ -87,6 +88,14 @@ function App() {
                 <GuestRoute>
                   <LoginPage />
                 </GuestRoute>
+              }
+            />
+            <Route
+              path="/datasets"
+              element={
+                <ProtectedRoute>
+                  <DatasetsPage />
+                </ProtectedRoute>
               }
             />
 

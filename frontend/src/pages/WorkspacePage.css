@@ -2283,3 +2283,732 @@
     width: 84%;
   }
 }
+
+.chat-datasets-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 14px;
+  margin: 10px 0 16px;
+  border: 1px solid #e9e7f1;
+  border-radius: 11px;
+  background: #fff;
+  color: #514b65;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.chat-datasets-link:hover {
+  background: #f8f5ff;
+  border-color: #d9ccff;
+  color: #7957e8;
+}
+
+.chat-datasets-link:focus-visible {
+  outline: 2px solid #9b5cff;
+  outline-offset: 3px;
+}
+
+/* Dataset attachment in workspace composer */
+
+.chat-file-input {
+  display: none;
+}
+
+.chat-composer-left-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  min-width: 0;
+}
+
+.chat-attach-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 9px;
+  color: #75649d;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 650;
+  background: #f6f3fc;
+  border: 1px solid #e9e2f6;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+
+.chat-attach-button:hover:not(:disabled) {
+  background: #eee8fb;
+  border-color: #d6c8f1;
+}
+
+.chat-attach-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* Compact, horizontally arranged attachment tray */
+
+.chat-attachments-tray {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-top: 11px;
+  margin-bottom: 4px;
+  min-width: 0;
+}
+
+.chat-dataset-attachment {
+  display: flex;
+  align-items: center;
+  flex: 0 1 220px;
+  width: min(220px, 100%);
+  min-width: 0;
+  gap: 7px;
+  padding: 7px 8px;
+  border: 1px solid #e7e0f1;
+  border-radius: 9px;
+  background: #faf8fe;
+}
+
+.chat-dataset-file-icon {
+  display: grid;
+  flex: 0 0 28px;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  color: #7656c9;
+  background: #eee8fc;
+  border-radius: 7px;
+}
+
+.chat-dataset-file-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  gap: 3px;
+}
+
+.chat-dataset-file-info strong {
+  overflow: hidden;
+  color: #4c4560;
+  font-size: 10px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-dataset-file-info span {
+  overflow: hidden;
+  color: #9991a8;
+  font-size: 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-dataset-remove {
+  display: grid;
+  flex: 0 0 23px;
+  width: 23px;
+  height: 23px;
+  place-items: center;
+  color: #92899f;
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.chat-dataset-remove:hover {
+  color: #c04455;
+  background: #fff0f1;
+}
+
+@media (max-width: 640px) {
+  .chat-composer-left-actions {
+    gap: 7px;
+  }
+
+  .chat-attach-button {
+    padding: 7px;
+    font-size: 9px;
+  }
+}
+
+.chat-reference-image-attachment {
+  display: flex;
+  align-items: center;
+  flex: 0 1 220px;
+  width: min(220px, 100%);
+  min-width: 0;
+  gap: 7px;
+  padding: 6px 8px;
+  border: 1px solid #e7e0f1;
+  border-radius: 9px;
+  background: #faf8fe;
+}
+
+.chat-reference-image-attachment > img {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  object-fit: cover;
+  border-radius: 6px;
+  background: #eee8fc;
+}
+
+.chat-attachments-tray:empty {
+  display: none;
+}
+
+/* Provider and model selection in the research composer. */
+.chat-model-controls {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 0 12px;
+  border-bottom: 1px solid var(--border-subtle, #ececf1);
+}
+
+.chat-model-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 150px;
+}
+
+.chat-model-field > span {
+  color: var(--text-secondary, #777783);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.chat-model-field select {
+  max-width: min(260px, 42vw);
+  min-height: 34px;
+  padding: 6px 28px 6px 10px;
+  border: 1px solid var(--border-subtle, #dedee5);
+  border-radius: 8px;
+  background: var(--surface-primary, #fff);
+  color: var(--text-primary, #292936);
+  font: inherit;
+  font-size: 12px;
+}
+
+.chat-model-field select:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.chat-model-status {
+  align-self: center;
+  color: var(--text-secondary, #777783);
+  font-size: 11px;
+}
+
+.chat-model-status.is-error {
+  color: #c04444;
+}
+
+@media (max-width: 640px) {
+  .chat-model-controls {
+    align-items: stretch;
+  }
+
+  .chat-model-field {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .chat-model-field select {
+    max-width: 100%;
+    width: 100%;
+  }
+}
+
+
+/* Composer theme overrides */
+.chat-composer {
+  color: var(--composer-text);
+  background: var(--composer-surface);
+  border-color: var(--composer-border);
+}
+
+.chat-composer textarea {
+  color: var(--composer-text);
+}
+
+.chat-composer textarea::placeholder,
+.chat-composer-label,
+.chat-composer-hint,
+.chat-composer-shortcut {
+  color: var(--composer-muted);
+}
+
+.chat-composer-bottom {
+  border-top-color: var(--composer-border);
+}
+
+.chat-composer-shortcut kbd {
+  color: var(--composer-muted);
+  background: var(--composer-field-bg);
+  border-color: var(--composer-border);
+}
+
+.chat-add-menu {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.chat-add-button {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  color: var(--composer-text);
+  background: var(--composer-field-bg);
+  border: 1px solid var(--composer-border);
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.chat-add-button:hover:not(:disabled) {
+  background: var(--composer-hover);
+  border-color: var(--composer-accent);
+}
+
+.chat-add-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.chat-add-popover {
+  position: absolute;
+  z-index: 30;
+  bottom: calc(100% + 11px);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(310px, calc(100vw - 52px));
+  max-height: min(440px, 70vh);
+  padding: 14px;
+  overflow-y: auto;
+  color: var(--composer-menu-text);
+  background: var(--composer-menu-bg);
+  border: 1px solid var(--composer-border);
+  border-radius: 13px;
+  box-shadow: 0 12px 36px rgb(20 15 35 / 18%);
+}
+
+.chat-menu-attach-button {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 8px;
+  color: var(--composer-menu-text);
+  text-align: left;
+  font-size: 12px;
+  font-weight: 650;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.chat-menu-attach-button:hover {
+  background: var(--composer-hover);
+}
+
+.chat-menu-attach-button > span {
+  grid-column: 2;
+  color: var(--composer-muted);
+  font-size: 10px;
+  font-weight: 400;
+}
+
+.chat-menu-divider {
+  height: 1px;
+  background: var(--composer-border);
+}
+
+.chat-add-popover .chat-model-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+}
+
+.chat-add-popover .chat-model-field > span {
+  color: var(--composer-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.chat-add-popover .chat-model-field select {
+  width: 100%;
+  max-width: 100%;
+  min-height: 37px;
+  padding: 7px 30px 7px 10px;
+  color: var(--composer-text);
+  background: var(--composer-field-bg);
+  border: 1px solid var(--composer-border);
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.chat-add-popover .chat-model-status {
+  color: var(--composer-muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.chat-add-popover .chat-model-status.is-error {
+  color: #d75d69;
+}
+
+.chat-dataset-attachment,
+.chat-reference-image-attachment {
+  color: var(--composer-text);
+  background: var(--composer-field-bg);
+  border-color: var(--composer-border);
+}
+
+.chat-dataset-file-info strong {
+  color: var(--composer-text);
+}
+
+.chat-dataset-file-info span {
+  color: var(--composer-muted);
+}
+
+.chat-dataset-remove {
+  color: var(--composer-muted);
+}
+
+@media (max-width: 640px) {
+  .chat-add-popover {
+    width: min(290px, calc(100vw - 34px));
+  }
+}
+
+
+/* ASYNC sidebar layout and theme alignment */
+
+.chat-app {
+  --chat-ink: var(--text-primary, #28243a);
+  --chat-muted: var(--text-secondary, #88859a);
+  --chat-border: var(--border, #e9e7f1);
+
+  color: var(--text-primary, #28243a);
+  background: var(--bg-primary, #f7f8fc);
+}
+
+.chat-sidebar {
+  background: var(--bg-secondary, #ffffff);
+  border-right-color: var(--border, #e9e7f1);
+}
+
+.chat-main {
+  background: var(--bg-primary, #f7f8fc);
+}
+
+.chat-topbar {
+  color: var(--text-primary, #28243a);
+  background: var(--bg-secondary, #ffffff);
+  border-bottom-color: var(--border, #e9e7f1);
+}
+
+.chat-brand-copy strong {
+  color: var(--text-primary, #28243a);
+}
+
+.chat-brand-copy small,
+.chat-sidebar-section-heading,
+.chat-user-details span,
+.chat-privacy {
+  color: var(--text-secondary, #88859a);
+}
+
+/* Header controls: collapse/expand and search live inside the sidebar. */
+
+.chat-sidebar-header {
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.chat-sidebar-header-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+}
+
+.chat-desktop-toggle,
+.chat-sidebar-search-toggle {
+  display: grid;
+  flex: 0 0 31px;
+  width: 31px;
+  height: 31px;
+  padding: 0;
+  place-items: center;
+  color: var(--text-secondary, #88859a);
+  background: transparent;
+  border: 1px solid var(--border, #e9e7f1);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: color 150ms ease, background 150ms ease, border-color 150ms ease;
+}
+
+.chat-desktop-toggle:hover,
+.chat-sidebar-search-toggle:hover,
+.chat-sidebar-search-toggle.active {
+  color: var(--accent, #7957e8);
+  background: var(--bg-card, #f4f1fc);
+  border-color: var(--accent, #7957e8);
+}
+
+.chat-mobile-close {
+  flex: 0 0 31px;
+  width: 31px;
+  height: 31px;
+}
+
+/* Compact New chat action, placed directly underneath the logo. */
+
+.chat-new-button {
+  width: 100%;
+  min-height: 36px;
+  justify-content: flex-start;
+  margin-bottom: 6px;
+  padding: 0 10px;
+  color: var(--text-primary, #28243a);
+  font-size: 11px;
+  font-weight: 650;
+  background: transparent;
+  border: 1px solid var(--border, #e9e7f1);
+  border-radius: 9px;
+  box-shadow: none;
+}
+
+.chat-new-button svg {
+  width: 15px;
+  height: 15px;
+}
+
+.chat-new-button:hover {
+  color: var(--accent, #7957e8);
+  background: var(--bg-card, #f4f1fc);
+  border-color: var(--accent, #7957e8);
+  box-shadow: none;
+  transform: none;
+}
+
+/* Search is hidden until the header search icon is clicked. */
+
+.chat-sidebar-search {
+  min-height: 36px;
+  margin-top: 2px;
+  padding: 0 8px;
+  color: var(--text-secondary, #88859a);
+  background: var(--bg-primary, #f7f8fc);
+  border-color: var(--border, #e9e7f1);
+}
+
+.chat-sidebar-search input {
+  color: var(--text-primary, #28243a);
+}
+
+.chat-sidebar-search input::placeholder {
+  color: var(--text-secondary, #88859a);
+}
+
+.chat-sidebar-search-close {
+  display: grid;
+  flex: 0 0 23px;
+  width: 23px;
+  height: 23px;
+  padding: 0;
+  place-items: center;
+  color: var(--text-secondary, #88859a);
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.chat-sidebar-search-close:hover {
+  color: var(--accent, #7957e8);
+  background: var(--bg-card, #f4f1fc);
+}
+
+/* Let conversation history consume all available vertical space. */
+
+.chat-sidebar-section {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  margin-top: 10px;
+}
+
+.chat-sidebar-section-heading {
+  flex: 0 0 auto;
+  margin-bottom: 10px;
+}
+
+.chat-history-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.chat-sidebar-spacer {
+  display: none;
+}
+
+.chat-sidebar-footer {
+  flex: 0 0 auto;
+  background: var(--bg-secondary, #ffffff);
+  border-top-color: var(--border, #e9e7f1);
+}
+
+/* Hide the sidebar shortcut without removing the Datasets page or route. */
+
+.chat-sidebar a[href="/datasets"],
+.chat-sidebar a[href$="/datasets"] {
+  display: none !important;
+}
+
+/* History text and surfaces follow the selected application theme. */
+
+.chat-history-item {
+  color: var(--text-primary, #28243a);
+}
+
+.chat-history-item:hover {
+  color: var(--text-primary, #28243a);
+  background: var(--bg-card, #f4f1fc);
+}
+
+.chat-history-item.active {
+  color: var(--accent, #7957e8);
+  background: var(--bg-card, #f4f1fc);
+}
+
+.chat-user-details strong {
+  color: var(--text-primary, #28243a);
+}
+
+.chat-privacy,
+.chat-sidebar-section-heading {
+  color: var(--text-secondary, #88859a);
+}
+
+/* The composer and sidebar use the same theme tokens. */
+
+.chat-composer {
+  color: var(--text-primary, #28243a);
+  background: var(--bg-card, #ffffff);
+  border-color: var(--border, #e9e7f1);
+}
+
+.chat-composer:focus-within {
+  border-color: var(--accent, #7957e8);
+}
+
+.chat-composer-label,
+.chat-composer-hint {
+  color: var(--text-secondary, #88859a);
+}
+
+.chat-composer textarea {
+  color: var(--text-primary, #28243a);
+  background: transparent;
+  caret-color: var(--accent, #7957e8);
+}
+
+.chat-composer textarea::placeholder {
+  color: var(--text-secondary, #88859a);
+}
+
+/* Collapsed desktop rail: logo, panel control, search and New chat icons. */
+
+.chat-app.is-collapsed .chat-sidebar-header {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  margin-bottom: 14px;
+}
+
+.chat-app.is-collapsed .chat-sidebar-header-actions {
+  flex-direction: column;
+  gap: 6px;
+}
+
+.chat-app.is-collapsed .chat-new-button {
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
+  justify-content: center;
+  margin-right: auto;
+  margin-left: auto;
+  padding: 0;
+  color: #ffffff;
+  background: var(--accent, #7957e8);
+  border-color: transparent;
+  border-radius: 9px;
+  box-shadow: none;
+}
+
+.chat-app.is-collapsed .chat-sidebar-search {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .chat-sidebar-header {
+    flex-direction: row;
+    justify-content: space-between;
+  }
+
+  .chat-sidebar-header-actions {
+    flex-direction: row;
+  }
+
+  .chat-desktop-toggle {
+    display: none;
+  }
+
+  .chat-app.is-collapsed .chat-sidebar-header {
+    flex-direction: row;
+    justify-content: space-between;
+  }
+
+  .chat-app.is-collapsed .chat-sidebar-header-actions {
+    flex-direction: row;
+  }
+}

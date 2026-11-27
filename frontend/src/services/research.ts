@@ -3,6 +3,10 @@ import { API_BASE_URL, apiRequest } from "./api";
 export interface ResearchRequest {
   question: string;
   conversation_id?: string;
+  dataset_id?: string | null;
+  reference_image_ids?: string[];
+  model_provider?: "groq" | "ollama" | "openai";
+  model_id?: string;
   requested_sources?: ("internal" | "external")[];
   start_date?: string | null;
   end_date?: string | null;
@@ -63,13 +67,187 @@ export interface ResearchVisualizations {
   warnings: string[];
 }
 
+export type DatasetAnalyticsValue =
+  | string
+  | number
+  | boolean
+  | null;
+
+export type DatasetAnalyticsFilterOperator =
+  | "eq"
+  | "ne"
+  | "gt"
+  | "gte"
+  | "lt"
+  | "lte"
+  | "contains"
+  | "not_contains"
+  | "in"
+  | "not_in"
+  | "between"
+  | "is_null"
+  | "is_not_null";
+
+export interface DatasetAnalyticsFilter {
+  column: string;
+  operator: DatasetAnalyticsFilterOperator;
+  value?: DatasetAnalyticsValue | DatasetAnalyticsValue[];
+}
+
+export interface DatasetAnalyticsAggregation {
+  name: string;
+  operation:
+    | "count"
+    | "sum"
+    | "average"
+    | "min"
+    | "max"
+    | "distinct_count";
+  column?: string | null;
+}
+
+export interface DatasetAnalyticsSort {
+  field: string;
+  direction: "asc" | "desc";
+}
+
+export interface DatasetAnalyticsPlan {
+  filters: DatasetAnalyticsFilter[];
+  group_by: string[];
+  aggregations: DatasetAnalyticsAggregation[];
+  sort_by: DatasetAnalyticsSort[];
+  limit: number;
+  rationale?: string;
+}
+
+export interface UploadedDatasetAnalytics {
+  status: string;
+  source_rows: number;
+  matched_rows: number;
+  group_count: number;
+  returned_group_count: number;
+  limit: number;
+  truncated: boolean;
+  group_by: string[];
+  aggregations: DatasetAnalyticsAggregation[];
+  filters: DatasetAnalyticsFilter[];
+  sort_by: DatasetAnalyticsSort[];
+  results: Array<Record<string, DatasetAnalyticsValue>>;
+  limitations: string[];
+}
+
+export interface DashboardColorPalette {
+  primary: string | null;
+  secondary: string | null;
+  accent: string | null;
+  background: string | null;
+  surface: string | null;
+  text: string | null;
+  muted_text: string | null;
+  border: string | null;
+  positive: string | null;
+  negative: string | null;
+  warning: string | null;
+  dominant_colors: string[];
+}
+
+export interface DashboardTypography {
+  heading_font_family: string | null;
+  body_font_family: string | null;
+  heading_weight: string | null;
+  body_weight: string | null;
+  heading_scale: string | null;
+  body_scale: string | null;
+  hierarchy_notes: string[];
+}
+
+export interface DashboardLayout {
+  canvas_type: "dashboard" | "analytics_application" | "report" | "unknown";
+  orientation: "landscape" | "portrait" | "mixed" | "unknown";
+  density: "compact" | "balanced" | "spacious" | "unknown";
+  grid_columns: number | null;
+  has_sidebar: boolean | null;
+  sidebar_position: "left" | "right" | "none" | "unknown";
+  header_style: "fixed" | "sticky" | "static" | "minimal" | "unknown";
+  navigation_style: "sidebar" | "top" | "tabs" | "none" | "unknown";
+  content_alignment: "left" | "centered" | "full_width" | "mixed" | "unknown";
+  spacing_scale: "tight" | "moderate" | "generous" | "unknown";
+  card_style: "flat" | "outlined" | "elevated" | "glass" | "mixed" | "unknown";
+  corner_style:
+    | "sharp"
+    | "slightly_rounded"
+    | "rounded"
+    | "pill"
+    | "mixed"
+    | "unknown";
+  visual_hierarchy: string | null;
+}
+
+export interface DashboardComponent {
+  kind:
+    | "header"
+    | "navigation"
+    | "kpi_group"
+    | "chart"
+    | "table"
+    | "filter"
+    | "text"
+    | "summary"
+    | "other";
+  content_role: string;
+  placement: string | null;
+  relative_width: number | null;
+  relative_height: number | null;
+  emphasis: "low" | "medium" | "high";
+  chart_form:
+    | "line"
+    | "bar"
+    | "area"
+    | "donut"
+    | "pie"
+    | "scatter"
+    | "mixed"
+    | "other"
+    | null;
+  visual_notes: string | null;
+}
+
+export interface DashboardResponsiveBehavior {
+  desktop: string | null;
+  tablet: string | null;
+  mobile: string | null;
+  mobile_navigation:
+    | "collapsed_sidebar"
+    | "bottom_navigation"
+    | "top_navigation"
+    | "none"
+    | "unknown";
+  card_stacking: string | null;
+}
+
+export interface DashboardDesignSpec {
+  schema_version: 1;
+  design_summary: string;
+  layout: DashboardLayout;
+  palette: DashboardColorPalette;
+  typography: DashboardTypography;
+  components: DashboardComponent[];
+  styling_guidelines: string[];
+  responsive: DashboardResponsiveBehavior;
+  confidence: number;
+}
+
 export interface ResearchJobResult {
   report?: string;
   analyst_findings?: unknown;
   collector_findings?: unknown;
   evidence_grade?: unknown;
   quantitative_analysis?: unknown;
+  uploaded_dataset_analytics_plan?: DatasetAnalyticsPlan | null;
+  uploaded_dataset_analytics?: UploadedDatasetAnalytics | null;
+  uploaded_dataset_analytics_status?: string | null;
   visualizations?: ResearchVisualizations | null;
+  dashboard_design_spec?: DashboardDesignSpec | null;
   errors?: string[];
 }
 

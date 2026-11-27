@@ -1,4 +1,5 @@
 import { ResearchVisualizationsPanel } from "../components/charts/ResearchVisualizations";
+import type { DashboardDesignSpec } from "../services/research";
 import { createPortal } from "react-dom";
 import {
   useCallback,
@@ -8,7 +9,10 @@ import {
   useState,
   type FormEvent,
   type KeyboardEvent,
+  type ChangeEvent,
+  type ClipboardEvent as ReactClipboardEvent,
 } from "react";
+
 import {
   Activity,
   ArrowUp,
@@ -32,6 +36,8 @@ import {
   Workflow,
   X,
   Square,
+  FileSpreadsheet,
+  Paperclip,
 } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -44,8 +50,21 @@ import {
   type ResearchEventPayload,
   type ResearchJobResponse,
   type ResearchVisualizations,
+  type DatasetAnalyticsPlan,
+  type UploadedDatasetAnalytics,
 } from "../services/research";
 import "./WorkspacePage.css";
+import { UploadedDatasetAnalyticsPanel } from "../components/datasets/UploadedDatasetAnalyticsPanel";
+import {
+  datasetsApi,
+  type DatasetUploadResponse,
+} from "../services/datasets";
+import {
+  modelsApi,
+  type ModelCatalogueResponse,
+  type ModelProvider,
+} from "../services/models";
+import { referenceImagesApi } from "../services/referenceImages";
 
 interface ProgressItem {
   stage: string;
@@ -62,6 +81,18 @@ interface UserMessage {
   role: "user";
   content: string;
   assistantMessageId: string;
+}
+
+interface ReferenceImageAttachment {
+  id: string;
+  file: File;
+  previewUrl: string;
+  serverImageId?: string;
+}
+
+interface ModelSelection {
+  provider: ModelProvider;
+  modelId: string;
 }
 
 type ResearchStatus =
@@ -81,6 +112,10 @@ interface AssistantMessage {
   statusMessage?: string;
   report?: string;
   visualizations?: ResearchVisualizations | null;
+  dashboardDesignSpec?: DashboardDesignSpec | null;
+  uploadedDatasetAnalyticsPlan?: DatasetAnalyticsPlan | null;
+  uploadedDatasetAnalytics?: UploadedDatasetAnalytics | null;
+  uploadedDatasetAnalyticsStatus?: string | null;
   error?: string;
   reportError?: string;
   connection: "connecting" | "connected" | "reconnecting" | "closed";
@@ -167,6 +202,13 @@ function toChatMessages(jobs: ResearchJobResponse[]): ChatMessage[] {
         : undefined,
       report,
       visualizations: job.result?.visualizations ?? null,
+      dashboardDesignSpec: job.result?.dashboard_design_spec ?? null,
+      uploadedDatasetAnalyticsPlan:
+        job.result?.uploaded_dataset_analytics_plan ?? null,
+      uploadedDatasetAnalytics:
+        job.result?.uploaded_dataset_analytics ?? null,
+      uploadedDatasetAnalyticsStatus:
+        job.result?.uploaded_dataset_analytics_status ?? null,
       reportError:
         job.status === "completed" && !report
           ? "The job completed, but no report was returned."
@@ -233,6 +275,54 @@ export default function WorkspacePage() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [prompt, setPrompt] = useState("");
+  const [selectedDatasetFile, setSelectedDatasetFile] =
+    useState<File | null>(null);
+
+  const [uploadedDataset, setUploadedDataset] =
+    useState<DatasetUploadResponse | null>(null);
+
+  const [datasetUploading, setDatasetUploading] = useState(false);
+
+  const [referenceImages, setReferenceImages] = useState<
+    ReferenceImageAttachment[]
+  >([]);
+
+  const [modelCatalogue, setModelCatalogue] =
+    useState<ModelCatalogueResponse | null>(null);
+  const [modelCatalogueLoading, setModelCatalogueLoading] = useState(true);
+  const [modelCatalogueError, setModelCatalogueError] = useState("");
+  const [composerMenuOpen, setComposerMenuOpen] = useState(false);
+
+  const [modelSelection, setModelSelection] =
+    useState<ModelSelection | null>(() => {
+      try {
+        const saved = localStorage.getItem(
+          "market-intelligence:model-selection:v1",
+        );
+
+        if (!saved) return null;
+
+        const parsed = JSON.parse(saved) as {
+          provider?: string;
+          modelId?: string;
+        };
+
+        if (
+          ["groq", "ollama", "openai"].includes(parsed.provider ?? "") &&
+          typeof parsed.modelId === "string"
+        ) {
+          return {
+            provider: parsed.provider as ModelProvider,
+            modelId: parsed.modelId,
+          };
+        }
+      } catch {
+        // Ignore invalid or inaccessible local preferences.
+      }
+
+      return null;
+    });
+
   const [messages, setMessages] = useState<ChatMessage[]>([]);
 
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -242,6 +332,7 @@ export default function WorkspacePage() {
   >([]);
 
   const [historyQuery, setHistoryQuery] = useState("");
+  const [historySearchOpen, setHistorySearchOpen] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyError, setHistoryError] = useState("");
 
@@ -275,6 +366,138 @@ export default function WorkspacePage() {
   const [logoutError, setLogoutError] = useState("");
   const [composerError, setComposerError] = useState("");
 
+  useEffect(() => {
+    let active = true;
+
+    modelsApi
+      .list()
+      .then((catalogue) => {
+        if (!active) return;
+
+        setModelCatalogue(catalogue);
+        setModelCatalogueError("");
+
+        setModelSelection((current) => {
+          const isSelectable = (
+            provider: ModelProvider,
+            modelId: string,
+          ) => {
+            const providerData = catalogue.providers.find(
+              (item) => item.provider === provider,
+            );
+
+            return Boolean(
+              providerData?.configured &&
+                providerData.available &&
+                providerData.models.some(
+                  (model) =>
+                    model.model_id === modelId &&
+                    model.available &&
+                    model.supports_research,
+                ),
+            );
+          };
+
+          if (
+            current &&
+            isSelectable(current.provider, current.modelId)
+          ) {
+            return current;
+          }
+
+          if (
+            isSelectable(
+              catalogue.default_provider,
+              catalogue.default_model,
+            )
+          ) {
+            return {
+              provider: catalogue.default_provider,
+              modelId: catalogue.default_model,
+            };
+          }
+
+          for (const providerData of catalogue.providers) {
+            if (!providerData.configured || !providerData.available) {
+              continue;
+            }
+
+            const firstSupported = providerData.models.find(
+              (model) => model.available && model.supports_research,
+            );
+
+            if (firstSupported) {
+              return {
+                provider: providerData.provider,
+                modelId: firstSupported.model_id,
+              };
+            }
+          }
+
+          return null;
+        });
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+
+        setModelCatalogueError(
+          error instanceof Error
+            ? error.message
+            : "Unable to load available models.",
+        );
+      })
+      .finally(() => {
+        if (active) setModelCatalogueLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    try {
+      if (modelSelection) {
+        localStorage.setItem(
+          "market-intelligence:model-selection:v1",
+          JSON.stringify(modelSelection),
+        );
+      } else {
+        localStorage.removeItem(
+          "market-intelligence:model-selection:v1",
+        );
+      }
+    } catch {
+      // Model selection still works for the current session.
+    }
+  }, [modelSelection]);
+
+  const selectedProviderCatalogue = modelCatalogue?.providers.find(
+    (provider) => provider.provider === modelSelection?.provider,
+  );
+
+  const selectedModel = selectedProviderCatalogue?.models.find(
+    (model) =>
+      model.model_id === modelSelection?.modelId &&
+      model.available &&
+      model.supports_research,
+  );
+
+  const serverDefaultProvider = modelCatalogue?.providers.find(
+    (provider) => provider.provider === modelCatalogue.default_provider,
+  );
+
+  const serverDefaultModel = serverDefaultProvider?.models.find(
+    (model) =>
+      model.model_id === modelCatalogue?.default_model &&
+      model.available &&
+      model.supports_research,
+  );
+
+  const effectiveSelectedModel = modelSelection
+    ? selectedModel ?? null
+    : serverDefaultModel ?? null;
+
   const activeAssistantMessage = [...messages]
     .reverse()
     .find(
@@ -290,6 +513,14 @@ export default function WorkspacePage() {
   const hasActiveResearch = Boolean(activeAssistantMessage);
 
   const promptRef = useRef<HTMLTextAreaElement>(null);
+  const datasetInputRef = useRef<HTMLInputElement>(null);
+
+  const referenceImagesRef = useRef<ReferenceImageAttachment[]>(referenceImages);
+
+  useEffect(() => {
+    referenceImagesRef.current = referenceImages;
+  }, [referenceImages]);
+
   const bottomRef = useRef<HTMLDivElement>(null);
   const historyListRef = useRef<HTMLDivElement>(null);
 
@@ -359,8 +590,6 @@ export default function WorkspacePage() {
     .join("")
     .toUpperCase();
 
-
-
   const filteredConversations = useMemo(() => {
     const query = historyQuery.trim().toLowerCase();
 
@@ -394,8 +623,6 @@ export default function WorkspacePage() {
       setHistoryLoading(false);
     }
   }, []);
-
-
 
   // Load conversation history when the workspace mounts.
   // State updates occur after the asynchronous request settles.
@@ -465,6 +692,14 @@ export default function WorkspacePage() {
     };
   }, []);
 
+  // Release local preview URLs when the workspace unmounts.
+  useEffect(() => {
+    return () => {
+      referenceImagesRef.current.forEach((attachment) => {
+        URL.revokeObjectURL(attachment.previewUrl);
+      });
+    };
+  }, []);
 
   // Dismiss the portal menu on outside interaction, Escape, resize, or scroll.
   // There is deliberately no full-screen backdrop: it would intercept wheel
@@ -576,6 +811,8 @@ export default function WorkspacePage() {
 
     setMessages([]);
     setPrompt("");
+    removeSelectedDataset();
+    clearReferenceImages();
     setComposerError("");
     setHistoryError("");
     setMobileSidebarOpen(false);
@@ -626,6 +863,16 @@ export default function WorkspacePage() {
             : undefined,
 
         visualizations: job.result?.visualizations ?? null,
+        dashboardDesignSpec: job.result?.dashboard_design_spec ?? null,
+
+        uploadedDatasetAnalyticsPlan:
+          job.result?.uploaded_dataset_analytics_plan ?? null,
+
+        uploadedDatasetAnalytics:
+          job.result?.uploaded_dataset_analytics ?? null,
+
+        uploadedDatasetAnalyticsStatus:
+          job.result?.uploaded_dataset_analytics_status ?? null,
 
         reportError:
           typeof report === "string" && report.trim()
@@ -837,6 +1084,8 @@ export default function WorkspacePage() {
     closeResearchStreams();
 
     setLoadingConversationId(id);
+    removeSelectedDataset();
+    clearReferenceImages();
     setHistoryError("");
 
     try {
@@ -994,6 +1243,159 @@ export default function WorkspacePage() {
     );
   }
 
+  function appendReferenceImages(files: File[], errors: string[]) {
+    const availableSlots = Math.max(0, 5 - referenceImages.length);
+    const acceptedImages = files.slice(0, availableSlots);
+
+    if (files.length > availableSlots) {
+      errors.push("You can attach a maximum of five reference images.");
+    }
+
+    const newAttachments: ReferenceImageAttachment[] = acceptedImages.map(
+      (file) => ({
+        id: crypto.randomUUID(),
+        file,
+        previewUrl: URL.createObjectURL(file),
+      }),
+    );
+
+    if (newAttachments.length > 0) {
+      setReferenceImages((current) => [...current, ...newAttachments]);
+    }
+  }
+
+  function handleAttachmentFilesChange(
+    event: ChangeEvent<HTMLInputElement>,
+  ) {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+
+    if (files.length === 0) return;
+
+    const errors: string[] = [];
+    const imageFiles: File[] = [];
+    let datasetCandidate: File | null = null;
+
+    for (const file of files) {
+      const extension = file.name.split(".").pop()?.toLowerCase();
+
+      if (file.size === 0) {
+        errors.push(`${file.name} is empty.`);
+        continue;
+      }
+
+      if (extension === "csv" || extension === "xlsx") {
+        if (selectedDatasetFile || datasetCandidate) {
+          errors.push("Only one dataset can be attached at a time.");
+          continue;
+        }
+
+        if (file.size > 50 * 1024 * 1024) {
+          errors.push(`${file.name} exceeds the 50 MB dataset limit.`);
+          continue;
+        }
+
+        datasetCandidate = file;
+        continue;
+      }
+
+      if (["png", "jpg", "jpeg", "webp"].includes(extension ?? "")) {
+        if (file.size > 10 * 1024 * 1024) {
+          errors.push(`${file.name} exceeds the 10 MB image limit.`);
+          continue;
+        }
+
+        imageFiles.push(file);
+        continue;
+      }
+
+      errors.push(`Unsupported attachment: ${file.name}`);
+    }
+
+    if (datasetCandidate) {
+      setSelectedDatasetFile(datasetCandidate);
+      setUploadedDataset(null);
+    }
+
+    appendReferenceImages(imageFiles, errors);
+    setComposerError(errors.join(" "));
+  }
+
+  function handleComposerPaste(
+    event: ReactClipboardEvent<HTMLTextAreaElement>,
+  ) {
+    const imageItems = Array.from(event.clipboardData.items).filter(
+      (item) => item.kind === "file" && item.type.startsWith("image/"),
+    );
+
+    if (imageItems.length === 0) return;
+
+    event.preventDefault();
+
+    const errors: string[] = [];
+    const extensionByMime: Record<string, string> = {
+      "image/png": "png",
+      "image/jpeg": "jpg",
+      "image/webp": "webp",
+    };
+
+    const imageFiles = imageItems.flatMap((item, index) => {
+      const file = item.getAsFile();
+      if (!file) return [];
+
+      const extension = extensionByMime[file.type.toLowerCase()];
+      if (!extension) {
+        errors.push("Only PNG, JPG, JPEG and WebP screenshots are supported.");
+        return [];
+      }
+
+      if (file.size === 0 || file.size > 10 * 1024 * 1024) {
+        errors.push("Pasted images must be non-empty and no larger than 10 MB.");
+        return [];
+      }
+
+      return [
+        new File(
+          [file],
+          `pasted-image-${Date.now()}-${index + 1}.${extension}`,
+          { type: file.type },
+        ),
+      ];
+    });
+
+    appendReferenceImages(imageFiles, errors);
+    setComposerError(errors.join(" "));
+  }
+
+  function removeReferenceImage(id: string) {
+    const attachment = referenceImages.find((item) => item.id === id);
+
+    if (attachment) {
+      URL.revokeObjectURL(attachment.previewUrl);
+    }
+
+    setReferenceImages((current) =>
+      current.filter((item) => item.id !== id),
+    );
+  }
+
+  function clearReferenceImages() {
+    referenceImages.forEach((attachment) => {
+      URL.revokeObjectURL(attachment.previewUrl);
+    });
+    setReferenceImages([]);
+  }
+
+  function removeSelectedDataset() {
+    setSelectedDatasetFile(null);
+    setUploadedDataset(null);
+    setDatasetUploading(false);
+
+    if (datasetInputRef.current) {
+      datasetInputRef.current.value = "";
+    }
+  }
+
   async function submitQuestion(question: string) {
     const normalizedQuestion = question.trim();
 
@@ -1007,6 +1409,19 @@ export default function WorkspacePage() {
     }
 
     setComposerError("");
+
+    if (
+      referenceImages.length > 0 &&
+      (
+        !effectiveSelectedModel ||
+        !effectiveSelectedModel.capabilities.includes("vision")
+      )
+    ) {
+      setComposerError(
+        "The selected model does not support image input. Select a vision-capable research model to use visual references.",
+      );
+      return;
+    }
 
     const assistantMessage: AssistantMessage = {
       id: createId(),
@@ -1038,13 +1453,89 @@ export default function WorkspacePage() {
     setSending(true);
 
     try {
+      let datasetId = uploadedDataset?.dataset_id;
+
+      // Upload and validate the selected dataset before creating the job.
+      if (selectedDatasetFile && !datasetId) {
+        setDatasetUploading(true);
+
+        updateAssistant(assistantMessage.id, {
+          statusMessage: "Uploading and validating your dataset...",
+        });
+
+        try {
+          const upload = await datasetsApi.upload(selectedDatasetFile);
+
+          setUploadedDataset(upload);
+          datasetId = upload.dataset_id;
+        } finally {
+          setDatasetUploading(false);
+        }
+      }
+
+      const referenceImageIds: string[] = [];
+
+      for (let index = 0; index < referenceImages.length; index += 1) {
+        const attachment = referenceImages[index];
+        let imageId = attachment.serverImageId;
+
+        if (!imageId) {
+          updateAssistant(assistantMessage.id, {
+            statusMessage:
+              `Uploading visual reference ${index + 1}/${referenceImages.length}: ` +
+              attachment.file.name,
+          });
+
+          const upload = await referenceImagesApi.upload(attachment.file);
+          imageId = upload.image_id;
+
+          // Preserve successful uploads so a failed submission can be retried
+          // without uploading those same images again.
+          setReferenceImages((current) =>
+            current.map((item) =>
+              item.id === attachment.id
+                ? { ...item, serverImageId: imageId }
+                : item,
+            ),
+          );
+        }
+
+        referenceImageIds.push(imageId);
+      }
+
+      updateAssistant(assistantMessage.id, {
+        statusMessage: "Submitting your research question...",
+      });
+
       const accepted = await researchApi.submit({
         question: normalizedQuestion,
         conversation_id: conversationId ?? undefined,
-        requested_sources: ["internal"],
+        ...(datasetId ? { dataset_id: datasetId } : {}),
+        ...(referenceImageIds.length > 0
+          ? { reference_image_ids: referenceImageIds }
+          : {}),
+        ...(selectedModel
+          ? {
+              model_provider: selectedModel.provider,
+              model_id: selectedModel.model_id,
+            }
+          : {}),
       });
 
+      setPrompt((current) =>
+        current === normalizedQuestion ? "" : current,
+      );
+
       setConversationId(accepted.conversation_id);
+
+      // Clear the attachment only after the research job is accepted.
+      setSelectedDatasetFile(null);
+      setUploadedDataset(null);
+      clearReferenceImages();
+
+      if (datasetInputRef.current) {
+        datasetInputRef.current.value = "";
+      }
 
       updateAssistant(assistantMessage.id, {
         status: "queued",
@@ -1080,6 +1571,12 @@ export default function WorkspacePage() {
         connection: "closed",
       });
 
+      setComposerError(
+        error instanceof Error
+          ? error.message
+          : "Unable to upload the dataset or submit the research question.",
+      );
+
       if (
         stopRequestedAssistantIdRef.current === assistantMessage.id
       ) {
@@ -1098,7 +1595,6 @@ export default function WorkspacePage() {
       return;
     }
 
-    setPrompt("");
     await submitQuestion(question);
   }
 
@@ -1218,7 +1714,6 @@ export default function WorkspacePage() {
     }
   }
 
-
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -1229,6 +1724,7 @@ export default function WorkspacePage() {
 
     void handleSend();
   }
+
   function handleComposerKeyDown(
     event: KeyboardEvent<HTMLTextAreaElement>,
   ) {
@@ -1396,9 +1892,13 @@ export default function WorkspacePage() {
       message.status === "running";
 
     const hasVisualizations = Boolean(
-            (message.visualizations?.charts.length ?? 0) > 0 ||
-            (message.visualizations?.warnings.length ?? 0) > 0,
-          );
+      (message.visualizations?.charts.length ?? 0) > 0 ||
+      (message.visualizations?.warnings.length ?? 0) > 0,
+    );
+
+    const hasUploadedDatasetAnalytics = Boolean(
+      message.uploadedDatasetAnalytics,
+    );
 
     return (
       <article
@@ -1475,17 +1975,19 @@ export default function WorkspacePage() {
             </div>
           )}
 
-
-
           {message.status === "completed" && (
             <>
-              {message.report || hasVisualizations ? (
+              {message.report ||
+              hasVisualizations ||
+              hasUploadedDatasetAnalytics ? (
                 <div className="chat-report">
                   <div className="chat-report-heading">
                     <CheckCircle2 size={17} />
                     {message.report
                       ? "Research report"
-                      : "Research visualizations"}
+                      : hasUploadedDatasetAnalytics
+                        ? "Dataset analysis"
+                        : "Research visualizations"}
                   </div>
 
                   {message.report && (
@@ -1496,17 +1998,20 @@ export default function WorkspacePage() {
                     </div>
                   )}
 
+                  <UploadedDatasetAnalyticsPanel
+                    analytics={message.uploadedDatasetAnalytics}
+                    plan={message.uploadedDatasetAnalyticsPlan}
+                    status={message.uploadedDatasetAnalyticsStatus}
+                  />
+
                   <ResearchVisualizationsPanel
                     visualizations={message.visualizations}
+                    designSpec={message.dashboardDesignSpec}
                   />
                 </div>
               ) : (
-                <div
-                  className="chat-report-error"
-                  role="alert"
-                >
+                <div className="chat-report-error" role="alert">
                   <CircleAlert size={16} />
-
                   {message.reportError ||
                     "The research completed, but the report is not available."}
                 </div>
@@ -1595,15 +2100,52 @@ export default function WorkspacePage() {
             </span>
           </div>
 
-          <button
-            type="button"
-            className="chat-mobile-close"
-            onClick={() => setMobileSidebarOpen(false)}
-            aria-label="Close sidebar"
-          >
-            <X size={18} />
-          </button>
+          <div className="chat-sidebar-header-actions">
+            <button
+              type="button"
+              className="chat-desktop-toggle"
+              onClick={() => {
+                setSidebarCollapsed((value) => !value);
+                setHistorySearchOpen(false);
+                setHistoryQuery("");
+              }}
+              aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            >
+              {sidebarCollapsed ? (
+                <PanelLeftOpen size={18} />
+              ) : (
+                <PanelLeftClose size={18} />
+              )}
+            </button>
+
+            <button
+              type="button"
+              className={`chat-sidebar-search-toggle ${historySearchOpen ? "active" : ""}`}
+              onClick={() => {
+                if (historySearchOpen) setHistoryQuery("");
+                setHistorySearchOpen((open) => !open);
+              }}
+              aria-label={historySearchOpen ? "Close conversation search" : "Search conversations"}
+              aria-expanded={historySearchOpen}
+              title="Search conversations"
+            >
+              <Search size={17} />
+            </button>
+
+            <button
+              type="button"
+              className="chat-mobile-close"
+              onClick={() => setMobileSidebarOpen(false)}
+              aria-label="Close sidebar"
+              title="Close sidebar"
+            >
+              <X size={18} />
+            </button>
+          </div>
         </div>
+
+
 
         <button
           type="button"
@@ -1615,17 +2157,32 @@ export default function WorkspacePage() {
           <span>New chat</span>
         </button>
 
-        <label className="chat-sidebar-search">
-          <Search size={16} />
+        {historySearchOpen && !sidebarCollapsed && (
+          <label className="chat-sidebar-search">
+            <Search size={16} />
 
-          <input
-            type="search"
-            placeholder="Search conversations"
-            aria-label="Search conversations"
-            value={historyQuery}
-            onChange={(event) => setHistoryQuery(event.target.value)}
-          />
-        </label>
+            <input
+              autoFocus
+              type="search"
+              placeholder="Search conversations"
+              aria-label="Search conversations"
+              value={historyQuery}
+              onChange={(event) => setHistoryQuery(event.target.value)}
+            />
+
+            <button
+              type="button"
+              className="chat-sidebar-search-close"
+              aria-label="Close conversation search"
+              onClick={() => {
+                setHistoryQuery("");
+                setHistorySearchOpen(false);
+              }}
+            >
+              <X size={14} />
+            </button>
+          </label>
+        )}
 
         <div className="chat-sidebar-section">
           <div className="chat-sidebar-section-heading">
@@ -1782,8 +2339,6 @@ export default function WorkspacePage() {
           )}
         </div>
 
-        <div className="chat-sidebar-spacer" />
-
         <div className="chat-sidebar-footer">
           <div className="chat-privacy">
             <ShieldCheck size={16} />
@@ -1823,21 +2378,6 @@ export default function WorkspacePage() {
       <main className="chat-main">
         <header className="chat-topbar">
           <div className="chat-topbar-left">
-            <button
-              type="button"
-              className="chat-desktop-toggle"
-              onClick={() =>
-                setSidebarCollapsed((value) => !value)
-              }
-              aria-label="Toggle sidebar"
-            >
-              {sidebarCollapsed ? (
-                <PanelLeftOpen size={19} />
-              ) : (
-                <PanelLeftClose size={19} />
-              )}
-            </button>
-
             <button
               type="button"
               className="chat-mobile-toggle"
@@ -2085,6 +2625,74 @@ export default function WorkspacePage() {
                 </span>
               </div>
 
+              {(selectedDatasetFile || referenceImages.length > 0) && (
+                <div className="chat-attachments-tray">
+                  {selectedDatasetFile && (
+                    <div className="chat-dataset-attachment">
+                      <div className="chat-dataset-file-icon">
+                        <FileSpreadsheet size={15} />
+                      </div>
+
+                      <div className="chat-dataset-file-info">
+                        <strong>{selectedDatasetFile.name}</strong>
+                        <span>
+                          {uploadedDataset
+                            ? `${uploadedDataset.row_count.toLocaleString()} rows · Uploaded`
+                            : `${(selectedDatasetFile.size / (1024 * 1024)).toFixed(2)} MB`}
+                        </span>
+                      </div>
+
+                      {datasetUploading && (
+                        <LoaderCircle size={14} className="chat-spinner" />
+                      )}
+
+                      {!sending && (
+                        <button
+                          type="button"
+                          className="chat-dataset-remove"
+                          onClick={removeSelectedDataset}
+                          aria-label="Remove dataset"
+                        >
+                          <X size={14} />
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {referenceImages.map((attachment) => (
+                    <div
+                      className="chat-reference-image-attachment"
+                      key={attachment.id}
+                    >
+                      <img
+                        src={attachment.previewUrl}
+                        alt={`Reference image: ${attachment.file.name}`}
+                      />
+
+                      <div className="chat-dataset-file-info">
+                        <strong>{attachment.file.name}</strong>
+                        <span>
+                          {attachment.serverImageId
+                            ? "Uploaded · Visual reference"
+                            : `${(attachment.file.size / (1024 * 1024)).toFixed(2)} MB · Visual reference`}
+                        </span>
+                      </div>
+
+                      {!sending && (
+                        <button
+                          type="button"
+                          className="chat-dataset-remove"
+                          onClick={() => removeReferenceImage(attachment.id)}
+                          aria-label={`Remove ${attachment.file.name}`}
+                        >
+                          <X size={14} />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
               <textarea
                 ref={promptRef}
                 value={prompt}
@@ -2093,23 +2701,238 @@ export default function WorkspacePage() {
                   setComposerError("");
                 }}
                 onKeyDown={handleComposerKeyDown}
+                onPaste={handleComposerPaste}
                 placeholder="Ask a question, explore a trend or investigate a market..."
                 rows={3}
                 aria-label="Research question"
                 disabled={loadingConversationId !== null}
               />
 
+              <input
+                ref={datasetInputRef}
+                type="file"
+                accept=".csv,.xlsx,.png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
+                multiple
+                className="chat-file-input"
+                onChange={handleAttachmentFilesChange}
+                disabled={
+                  sending ||
+                  loadingConversationId !== null ||
+                  hasActiveResearch
+                }
+              />
+
               <div className="chat-composer-bottom">
-                <span className="chat-composer-shortcut">
-                  <kbd>Enter</kbd> to send
-                  <span>·</span>
-                  <kbd>Shift + Enter</kbd> for a new line
-                </span>
+                <div className="chat-composer-left-actions">
+                  <div className="chat-add-menu">
+                    <button
+                      type="button"
+                      className="chat-add-button"
+                      onClick={() =>
+                        setComposerMenuOpen((current) => !current)
+                      }
+                      disabled={
+                        sending ||
+                        loadingConversationId !== null ||
+                        hasActiveResearch
+                      }
+                      aria-label="Add files or configure the model"
+                      aria-expanded={composerMenuOpen}
+                      aria-haspopup="true"
+                    >
+                      <Plus size={18} />
+                    </button>
+
+                    {composerMenuOpen && (
+                      <div
+                        className="chat-add-popover"
+                        role="group"
+                        aria-label="Composer options"
+                      >
+                        <button
+                          type="button"
+                          className="chat-menu-attach-button"
+                          onClick={() => {
+                            setComposerMenuOpen(false);
+                            datasetInputRef.current?.click();
+                          }}
+                        >
+                          <Paperclip size={15} />
+                          Attach files
+                          <span>CSV, XLSX, PNG, JPG, WebP</span>
+                        </button>
+
+                        <div className="chat-menu-divider" />
+
+                        <label className="chat-model-field">
+                          <span>Provider</span>
+                          <select
+                            value={modelSelection?.provider ?? ""}
+                            onChange={(event) => {
+                              if (event.target.value === "") {
+                                setModelSelection(null);
+                                setComposerError("");
+                                return;
+                              }
+
+                              const provider = modelCatalogue?.providers.find(
+                                (item) =>
+                                  item.provider === event.target.value,
+                              );
+                              if (!provider) return;
+
+                              const firstModel = provider.models.find(
+                                (model) =>
+                                  model.available &&
+                                  model.supports_research &&
+                                  (
+                                    referenceImages.length === 0 ||
+                                    model.capabilities.includes("vision")
+                                  ),
+                              );
+
+                              if (!firstModel) {
+                                setComposerError(
+                                  "This provider has no available research model compatible with the current attachments.",
+                                );
+                                return;
+                              }
+
+                              setComposerError("");
+                              setModelSelection({
+                                provider: provider.provider,
+                                modelId: firstModel.model_id,
+                              });
+                            }}
+                            disabled={
+                              modelCatalogueLoading ||
+                              sending ||
+                              hasActiveResearch
+                            }
+                            aria-label="Model provider"
+                          >
+                            <option value="">Use server default</option>
+                            {(modelCatalogue?.providers ?? []).map(
+                              (provider) => (
+                                <option
+                                  key={provider.provider}
+                                  value={provider.provider}
+                                  disabled={
+                                    !provider.configured ||
+                                    !provider.available ||
+                                    !provider.models.some(
+                                      (model) =>
+                                        model.available &&
+                                        model.supports_research &&
+                                        (
+                                          referenceImages.length === 0 ||
+                                          model.capabilities.includes("vision")
+                                        ),
+                                    )
+                                  }
+                                >
+                                  {provider.provider === "openai"
+                                    ? "OpenAI"
+                                    : provider.provider.charAt(0).toUpperCase() +
+                                      provider.provider.slice(1)}
+                                  {!provider.configured
+                                    ? " · Not configured"
+                                    : !provider.available
+                                      ? " · Unavailable"
+                                      : ""}
+                                </option>
+                              ),
+                            )}
+                          </select>
+                        </label>
+
+                        {modelSelection && selectedProviderCatalogue && (
+                          <label className="chat-model-field">
+                            <span>Model</span>
+                            <select
+                              value={modelSelection.modelId}
+                              onChange={(event) =>
+                                setModelSelection({
+                                  ...modelSelection,
+                                  modelId: event.target.value,
+                                })
+                              }
+                              disabled={
+                                modelCatalogueLoading ||
+                                sending ||
+                                hasActiveResearch
+                              }
+                              aria-label="Research model"
+                            >
+                              {selectedProviderCatalogue.models.map((model) => {
+                                const needsVision =
+                                  referenceImages.length > 0;
+                                const disabled =
+                                  !model.available ||
+                                  !model.supports_research ||
+                                  (
+                                    needsVision &&
+                                    !model.capabilities.includes("vision")
+                                  );
+
+                                const reason = !model.available
+                                  ? model.disabled_reason || "Unavailable"
+                                  : !model.supports_research
+                                    ? model.disabled_reason ||
+                                      "Research unsupported"
+                                    : needsVision &&
+                                        !model.capabilities.includes("vision")
+                                      ? "Vision required"
+                                      : "";
+
+                                return (
+                                  <option
+                                    key={model.model_id}
+                                    value={model.model_id}
+                                    disabled={disabled}
+                                  >
+                                    {model.display_name}
+                                    {reason ? ` · ${reason}` : ""}
+                                  </option>
+                                );
+                              })}
+                            </select>
+                          </label>
+                        )}
+
+                        {modelCatalogueLoading && (
+                          <span className="chat-model-status">
+                            Loading model catalogue...
+                          </span>
+                        )}
+
+                        {modelCatalogueError && (
+                          <span className="chat-model-status is-error">
+                            {modelCatalogueError}
+                          </span>
+                        )}
+
+                        {referenceImages.length > 0 &&
+                          effectiveSelectedModel &&
+                          !effectiveSelectedModel.capabilities.includes("vision") && (
+                            <span className="chat-model-status is-error">
+                              Select a vision-capable model for image references.
+                            </span>
+                          )}
+                      </div>
+                    )}
+                  </div>
+
+                  <span className="chat-composer-shortcut">
+                    <kbd>Enter</kbd> to send
+                    <span>·</span>
+                    <kbd>Shift + Enter</kbd> for a new line
+                  </span>
+                </div>
 
                 <button
                   type="submit"
-                  className={`chat-send-button ${hasActiveResearch ? "is-stop" : ""
-                    }`}
+                  className={`chat-send-button ${hasActiveResearch ? "is-stop" : ""}`}
                   disabled={
                     loadingConversationId !== null ||
                     (
@@ -2130,7 +2953,7 @@ export default function WorkspacePage() {
                   }
                 >
                   {cancellingAssistantId === activeAssistantMessage?.id &&
-                    hasActiveResearch ? (
+                  hasActiveResearch ? (
                     <LoaderCircle size={18} className="chat-spinner" />
                   ) : hasActiveResearch ? (
                     <Square size={16} fill="currentColor" />
