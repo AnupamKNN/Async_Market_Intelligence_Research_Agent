@@ -9,11 +9,14 @@ import {
 import { AuthProvider } from "./context/AuthProvider";
 import { useAuth } from "./context/useAuth";
 import { lazy, Suspense, type ReactNode } from "react";
+import ProfilePage from "./pages/ProfilePage";
+import SettingsPage from "./pages/SettingsPage";
 
 const LandingPage = lazy(() => import("./pages/LandingPage"));
 const LoginPage = lazy(() => import("./pages/LoginPage"));
 const WorkspacePage = lazy(() => import("./pages/WorkspacePage"));
 const DatasetsPage = lazy(() => import("./pages/DatasetsPage"));
+const DashboardsPage = lazy(() => import("./pages/DashboardsPage"));
 
 function ProtectedRoute({ children }: { children: ReactNode }) {
   const { user, loading, authError } = useAuth();
@@ -59,6 +62,18 @@ function GuestRoute({ children }: { children: ReactNode }) {
   return children;
 }
 
+function AuthenticatedNotFound() {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return <div className="app-loading" role="status">Restoring your session...</div>;
+  }
+
+  // Never send an authenticated user to the public landing page because of
+  // an unrecognised path. Return them to their authenticated workspace instead.
+  return <Navigate to={user ? "/workspace" : "/"} replace />;
+}
+
 function App() {
   return (
     <AuthProvider>
@@ -66,7 +81,7 @@ function App() {
         <Suspense
           fallback={
             <div className="app-loading" role="status">
-              Loading ASYNC...
+              Loading MarketLens AI...
             </div>
           }
         >
@@ -109,8 +124,45 @@ function App() {
             />
 
             <Route
+              path="/dashboards"
+              element={
+                <ProtectedRoute>
+                  <DashboardsPage />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/dashboards/:dashboardId"
+              element={
+                <ProtectedRoute>
+                  <DashboardsPage />
+                </ProtectedRoute>
+              }
+            />
+
+            {/* Account pages are eager imports and accept trailing/nested paths so
+                direct browser navigation and sidebar navigation resolve identically. */}
+            <Route
+              path="/profile/*"
+              element={
+                <ProtectedRoute>
+                  <ProfilePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/settings/*"
+              element={
+                <ProtectedRoute>
+                  <SettingsPage />
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
               path="*"
-              element={<Navigate to="/" replace />}
+              element={<AuthenticatedNotFound />}
             />
           </Routes>
         </Suspense>

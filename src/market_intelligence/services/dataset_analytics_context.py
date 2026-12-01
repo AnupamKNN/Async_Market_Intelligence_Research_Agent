@@ -18,3 +18,4 @@ class UploadedDatasetContext:
     row_count: int
     column_count: int
     columns: tuple[Mapping[str, Any], ...]
+    original_filename: str | None = None

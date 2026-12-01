@@ -17,17 +17,18 @@ export function applyThemePreference(
   }
 }
 
-export function initializeThemePreference(): void {
-  let preference: ThemePreference = "system";
-
+export function getThemePreference(): ThemePreference {
   try {
     const stored = localStorage.getItem(THEME_STORAGE_KEY);
     if (stored === "light" || stored === "dark" || stored === "system") {
-      preference = stored;
+      return stored;
     }
   } catch {
-    // Use the system preference.
+    // Fall through to system preference.
   }
+  return "system";
+}
 
-  applyThemePreference(preference, false);
+export function initializeThemePreference(): void {
+  applyThemePreference(getThemePreference(), false);
 }

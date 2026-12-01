@@ -112,12 +112,31 @@ async def fetch_json(
 ) -> dict[str, Any]:
     """Perform a bounded HTTP GET and validate the JSON response."""
 
-    try:
-        response = await client.get(url, params=params)
-    except httpx.TimeoutException:
-        raise RuntimeError(f"{provider} request timed out.") from None
-    except httpx.RequestError as exc:
-        raise RuntimeError(f"{provider} network request failed: {type(exc).__name__}.") from None
+    response = None
+    max_rate_limit_retries = 2 if provider == "GNews" else 0
+
+    for attempt in range(max_rate_limit_retries + 1):
+        try:
+            response = await client.get(url, params=params)
+        except httpx.TimeoutException:
+            raise RuntimeError(f"{provider} request timed out.") from None
+        except httpx.RequestError as exc:
+            raise RuntimeError(
+                f"{provider} network request failed: {type(exc).__name__}."
+            ) from None
+
+        if response.status_code != 429 or attempt >= max_rate_limit_retries:
+            break
+
+        retry_after = response.headers.get("Retry-After", "")
+        try:
+            delay = min(max(float(retry_after), 1.0), 5.0)
+        except (TypeError, ValueError):
+            delay = 1.1 * (attempt + 1)
+
+        await asyncio.sleep(delay)
+
+    assert response is not None
 
     if response.is_error:
         detail = "No additional error information."
@@ -310,6 +329,41 @@ async def get_fred_series_observations(
         ),
     }
 
+def normalize_gnews_query(query: str) -> str:
+    """Normalize query tokens according to GNews query syntax."""
+
+    if not isinstance(query, str):
+        raise ValueError("GNews query must be a non-empty string.")
+
+    query = " ".join(query.split())
+
+    if query.casefold() in {"", "none", "null", "undefined", "n/a", "na"}:
+        raise ValueError("GNews query cannot be empty or a null placeholder.")
+
+    if query.count('"') % 2:
+        raise ValueError("GNews query contains unmatched double quotes.")
+
+    tokens = re.findall(r'"[^"]+"|[()]|[^\s()]+', query)
+
+    normalized_tokens = []
+
+    for token in tokens:
+        if token in {"(", ")"}:
+            normalized_tokens.append(token)
+
+        elif token.startswith('"') and token.endswith('"'):
+            normalized_tokens.append(token)
+
+        elif token.upper() in {"AND", "OR", "NOT"}:
+            normalized_tokens.append(token.upper())
+
+        elif re.fullmatch(r"[A-Za-z0-9]+", token):
+            normalized_tokens.append(token)
+
+        else:
+            normalized_tokens.append(f'"{token}"')
+
+    return " ".join(normalized_tokens)
 
 @mcp.tool
 async def search_market_news(
@@ -340,7 +394,7 @@ async def search_market_news(
         and publication timestamps.
     """
 
-    query = query.strip()
+    query = normalize_gnews_query(query)
 
     if not query or len(query) > 200:
         raise ValueError("query must contain between 1 and 200 characters.")

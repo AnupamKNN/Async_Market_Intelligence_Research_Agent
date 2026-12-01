@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import re
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -10,6 +11,7 @@ from market_intelligence.schemas.visualizations import (
     ChartDataPoint,
     ChartSeries,
     ResearchChart,
+    ResearchChartSource,
     ResearchVisualizations,
 )
 
@@ -47,6 +49,9 @@ def _unwrap_result(value: Any) -> Any:
 
 def build_research_visualizations(
     internal_data: dict[str, Any],
+    uploaded_dataset_analytics: dict[str, Any] | None = None,
+    *,
+    source_dataset_id: str | None = None,
 ) -> dict[str, Any]:
     """
     Build validated chart specifications from retrieved analytics.
@@ -57,6 +62,12 @@ def build_research_visualizations(
 
     charts: list[ResearchChart] = []
     warnings: list[str] = []
+
+    # A selected uploaded dataset is an explicit source boundary. Ignore
+    # internally retrieved/demo analytics even if a caller accidentally passes
+    # them alongside the uploaded analytics result.
+    if source_dataset_id:
+        internal_data = {}
 
     # ---------------------------------------------------------
     # 1. Monthly net sales trend
@@ -379,6 +390,110 @@ def build_research_visualizations(
                         ],
                     )
                 )
+
+    # ---------------------------------------------------------
+    # 6. Uploaded-dataset analytics charts
+    # ---------------------------------------------------------
+
+    uploaded = uploaded_dataset_analytics or {}
+    if isinstance(uploaded, dict) and uploaded.get("status") == "completed":
+        group_by = uploaded.get("group_by", [])
+        aggregations = uploaded.get("aggregations", [])
+        rows = uploaded.get("results", [])
+
+        if not isinstance(group_by, list):
+            group_by = []
+        if not isinstance(aggregations, list):
+            aggregations = []
+        if not isinstance(rows, list):
+            rows = []
+
+        date_dimension = bool(group_by) and any(
+            token in str(group_by[0]).casefold()
+            for token in ("date", "time", "month", "day", "week", "year", "period")
+        )
+
+        for aggregation in aggregations[:8]:
+            if not isinstance(aggregation, dict):
+                continue
+
+            metric_name = str(aggregation.get("name") or "metric")
+            points = []
+
+            for row in rows:
+                if not isinstance(row, dict):
+                    continue
+
+                value = _to_plot_number(row.get(metric_name))
+                if value is None:
+                    continue
+
+                dimension_values = [row.get(column) for column in group_by]
+                label = " · ".join(
+                    str(value) for value in dimension_values if value is not None
+                ) or "Total"
+                metadata = {
+                    str(column): row.get(column)
+                    for column in group_by
+                    if isinstance(row.get(column), (str, int, float, bool))
+                    or row.get(column) is None
+                }
+                points.append(
+                    ChartDataPoint(
+                        x=label[:200],
+                        y=value,
+                        metadata=metadata,
+                    )
+                )
+
+            if not points:
+                continue
+
+            metric_label = metric_name.replace("_", " ").strip().title()
+            source_column = aggregation.get("column")
+            operation = str(aggregation.get("operation") or "value")
+            y_title = f"{operation.replace('_', ' ').title()} {source_column or 'Rows'}"
+            chart_id = "uploaded-" + re.sub(r"[^a-z0-9-]+", "-", metric_name.casefold()).strip("-")
+
+            charts.append(
+                ResearchChart(
+                    id=chart_id[:100],
+                    title=metric_label[:200],
+                    description=(
+                        f"Calculated from the uploaded dataset using {operation.replace('_', ' ')}. "
+                        "Use the dashboard filters to explore related groups."
+                    ),
+                    chart_type="line" if date_dimension else "bar",
+                    x_axis_title=" · ".join(group_by) if group_by else "Dataset",
+                    y_axis_title=y_title[:100],
+                    series=[
+                        ChartSeries(
+                            name=metric_label[:100],
+                            render_as="line" if date_dimension else "bar",
+                            data=points,
+                        )
+                    ],
+                    source=(
+                        ResearchChartSource(
+                            kind="uploaded_dataset",
+                            dataset_id=source_dataset_id,
+                        )
+                        if source_dataset_id
+                        else None
+                    ),
+                )
+            )
+
+        if len(aggregations) > 8:
+            warnings.append(
+                "Only the first eight requested dataset metrics are charted; "
+                "all validated metrics remain available in the analytics table."
+            )
+    elif source_dataset_id:
+        warnings.append(
+            "Charts were not generated because analytics for the selected uploaded dataset did not complete. "
+            "Internal or sample-dataset charts were intentionally excluded."
+        )
 
     payload = ResearchVisualizations(
         charts=charts,

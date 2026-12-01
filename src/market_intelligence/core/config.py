@@ -99,10 +99,38 @@ class Settings(BaseSettings):
         validation_alias="SEMANTIC_CACHE_NAME",
     )
 
-    # Portkey AI Gateway
+    # LLM gateway policy
+    llm_request_timeout_seconds: int = Field(
+        default=120, ge=10, le=600, validation_alias="LLM_REQUEST_TIMEOUT_SECONDS"
+    )
+    llm_max_retries: int = Field(
+        default=2, ge=0, le=5, validation_alias="LLM_MAX_RETRIES"
+    )
+
+    # Optional self-hosted Portkey AI Gateway. When enabled, the signed-in
+    # user's provider key is forwarded as the upstream Authorization key.
+    portkey_enabled: bool = Field(default=False, validation_alias="PORTKEY_ENABLED")
     portkey_base_url: str = Field(
         default="http://127.0.0.1:8787/v1",
         validation_alias="PORTKEY_BASE_URL",
+    )
+    portkey_config_id: str | None = Field(
+        default=None, max_length=200, validation_alias="PORTKEY_CONFIG_ID"
+    )
+
+    # LangSmith tracing. These values are loaded from .env and explicitly
+    # exported for LangChain's automatic tracing integration at runtime.
+    langsmith_tracing: bool = Field(default=False, validation_alias="LANGSMITH_TRACING")
+    langsmith_api_key: SecretStr | None = Field(
+        default=None, validation_alias="LANGSMITH_API_KEY"
+    )
+    langsmith_endpoint: str = Field(
+        default="https://api.smith.langchain.com",
+        validation_alias="LANGSMITH_ENDPOINT",
+    )
+    langsmith_project: str = Field(
+        default="async-market-intelligence",
+        validation_alias="LANGSMITH_PROJECT",
     )
 
     # Groq
@@ -175,6 +203,15 @@ class Settings(BaseSettings):
         validation_alias="REFERENCE_VISION_LLM_MAX_COMPLETION_TOKENS",
     )
 
+    # Ollama's context window includes both the image/prompt and generated
+    # structured JSON. Keep this separate from num_predict (output budget).
+    reference_vision_llm_context_length: int = Field(
+        default=8192,
+        ge=2048,
+        le=32768,
+        validation_alias="REFERENCE_VISION_LLM_CONTEXT_LENGTH",
+    )
+
     # Authentication
     auth_session_ttl_hours: int = Field(
         default=168,
@@ -186,6 +223,16 @@ class Settings(BaseSettings):
     auth_cookie_secure: bool = Field(
         default=False,
         validation_alias="AUTH_COOKIE_SECURE",
+    )
+
+    user_settings_encryption_key: SecretStr | None = Field(
+        default=None,
+        validation_alias="USER_SETTINGS_ENCRYPTION_KEY",
+    )
+
+    user_settings_key_path: Path = Field(
+        default=PROJECT_ROOT / "data" / ".secrets" / "user-settings.key",
+        validation_alias="USER_SETTINGS_KEY_PATH",
     )
 
     frontend_origins: list[str] = Field(

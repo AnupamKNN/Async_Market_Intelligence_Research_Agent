@@ -1,0 +1,411 @@
+/*
+ * Dashboard reference theme.
+ * All visible colors are driven by CSS variables supplied from the saved,
+ * image-derived DashboardDesignSpec. The navy/purple theme is only the
+ * no-reference fallback defined by dashboardReferenceTheme.ts.
+ */
+.dashboard-result {
+  --db-rail-width: 58px;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: var(--db-text, #f3f5ff);
+  background:
+    radial-gradient(
+      ellipse at 12% 0%,
+      color-mix(in srgb, var(--db-primary, #777bff) 20%, transparent),
+      transparent 38%
+    ),
+    linear-gradient(
+      135deg,
+      var(--db-bg, #111633) 0%,
+      color-mix(in srgb, var(--db-bg, #111633) 68%, var(--db-surface, #1d2452)) 55%,
+      var(--db-bg, #111633) 100%
+    );
+  border-color: color-mix(in srgb, var(--db-border, #39416f) 72%, transparent);
+  font-family: var(--db-body-font, Inter, ui-sans-serif, system-ui, sans-serif);
+  font-weight: var(--db-body-weight, 400);
+}
+
+.dashboard-result-topbar {
+  color: var(--db-text, #f3f5ff);
+  background: color-mix(in srgb, var(--db-surface, #1d2452) 82%, var(--db-bg, #111633));
+  border-bottom: 1px solid color-mix(in srgb, var(--db-border, #39416f) 72%, transparent);
+}
+
+.dashboard-result-brand,
+.dashboard-result-live {
+  color: var(--db-text, #f3f5ff);
+}
+
+.dashboard-result-live span {
+  background: var(--db-positive, #54c8a2);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--db-positive, #54c8a2) 20%, transparent);
+}
+
+.dashboard-result-titlebar h2,
+.dashboard-result-panel-heading,
+.dashboard-result-kpi-ring strong,
+.dashboard-result-top-item-copy > strong,
+.dashboard-result-top-item-value,
+.dashboard-result-trend-row > div > strong {
+  color: var(--db-text, #f3f5ff);
+  font-family: var(--db-heading-font, var(--db-body-font, Inter, sans-serif));
+  font-weight: var(--db-heading-weight, 700);
+}
+
+.dashboard-result-overview {
+  /* auto-fit collapses unused tracks so the visible overview panels expand
+     to fill the row. Two panels become two equal columns; three panels use
+     three columns; narrow screens wrap without reserving empty space. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  align-items: stretch;
+}
+
+.dashboard-result-overview > section {
+  min-width: 0;
+}
+
+/*
+ * Content-aware chart layout:
+ * - the image-derived grid column count is a preferred maximum, not a fixed
+ *   number of tracks;
+ * - cards expand to share all free row space;
+ * - a partially filled final row expands instead of leaving a large gap.
+ * Keep the named retail composition on CSS Grid when all its expected charts
+ * are present; all other dashboard chart collections use this flexible row.
+ */
+.dashboard-result-grid:not(.dashboard-result-grid-retail) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--db-gap, 15px);
+}
+
+.dashboard-result-grid:not(.dashboard-result-grid-retail) > .dashboard-result-chart {
+  box-sizing: border-box;
+  flex: 1 1 calc(var(--db-chart-basis, 50%) - var(--db-gap, 15px));
+  min-width: min(100%, var(--db-chart-min-width, 320px));
+}
+
+.dashboard-result-grid:not(.dashboard-result-grid-retail) > .dashboard-result-chart .research-chart-card {
+  height: 100%;
+}
+
+.dashboard-result[data-orientation="portrait"] .dashboard-result-grid:not(.dashboard-result-grid-retail) > .dashboard-result-chart {
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+.dashboard-result-titlebar p,
+.dashboard-result-eyebrow,
+.dashboard-result-coverage,
+.dashboard-result-kpi-label,
+.dashboard-result-trend-row > div > span,
+.dashboard-result-trend-row small,
+.dashboard-result-muted {
+  color: var(--db-muted, #aab2d8);
+}
+
+.dashboard-result-kpi-panel,
+.dashboard-result-top-items,
+.dashboard-result-trend-panel,
+.dashboard-result-kpis,
+.dashboard-result-filterbar,
+.dashboard-result-data,
+.dashboard-result-chart {
+  color: var(--db-text, #f3f5ff);
+  background: linear-gradient(
+    145deg,
+    var(--db-surface-alt, var(--db-surface, #252e66)),
+    var(--db-surface, #1d2452)
+  );
+  border: 1px solid color-mix(in srgb, var(--db-border, #39416f) 78%, transparent);
+  border-radius: var(--db-radius, 14px);
+  box-shadow: 0 12px 28px color-mix(in srgb, var(--db-bg, #111633) 72%, #000);
+}
+
+.dashboard-result-chart {
+  padding: 6px;
+}
+
+.dashboard-result-kpi-ring {
+  background: var(--db-surface, #1d2452);
+  box-shadow: inset 0 0 0 1px var(--db-border, #39416f);
+}
+
+.dashboard-result-top-item,
+.dashboard-result-trend-row {
+  background: color-mix(in srgb, var(--db-bg, #111633) 62%, var(--db-surface, #1d2452));
+  border: 1px solid color-mix(in srgb, var(--db-border, #39416f) 42%, transparent);
+}
+
+.dashboard-result-top-item-rank {
+  background: color-mix(in srgb, var(--db-primary, #777bff) 22%, var(--db-surface, #1d2452));
+  color: var(--db-text, #f3f5ff);
+}
+
+.dashboard-result-top-item-track {
+  background: var(--db-border, #39416f);
+}
+
+.dashboard-result-top-item-track > span {
+  background: linear-gradient(90deg, var(--db-primary, #777bff), var(--db-secondary, #6ddde0));
+}
+
+.dashboard-result-season-mark {
+  background: var(--db-accent, #54c8a2);
+}
+
+.dashboard-result-filterbar select,
+.dashboard-result-table-wrap table,
+.dashboard-result-data summary {
+  color: var(--db-text, #f3f5ff);
+}
+
+.dashboard-result-filterbar select {
+  background: var(--db-bg, #111633);
+  border-color: var(--db-border, #39416f);
+}
+
+.dashboard-result-filterbar > button {
+  color: var(--db-text, #f3f5ff);
+  background: var(--db-surface-highlight, #303b7a);
+}
+
+.dashboard-result-table-wrap th {
+  color: var(--db-muted, #aab2d8);
+  background: var(--db-surface-alt, var(--db-surface, #252e66));
+}
+
+.dashboard-result-table-wrap td,
+.dashboard-result-table-wrap th {
+  border-bottom-color: var(--db-border, #39416f);
+}
+
+.dashboard-result-actions button {
+  color: var(--db-button-text, #fff);
+  background: linear-gradient(
+    105deg,
+    var(--db-primary, #777bff),
+    color-mix(in srgb, var(--db-primary, #777bff) 68%, var(--db-secondary, #6ddde0))
+  );
+}
+
+.dashboard-result-actions button:hover:not(:disabled),
+.dashboard-result-filterbar > button:hover {
+  filter: brightness(1.08);
+}
+
+.dashboard-result-save-error {
+  color: var(--db-danger, #f07189);
+  background: color-mix(in srgb, var(--db-danger, #f07189) 14%, var(--db-surface, #1d2452));
+  border-color: color-mix(in srgb, var(--db-danger, #f07189) 42%, var(--db-border, #39416f));
+}
+
+.dashboard-result-warnings {
+  color: var(--db-warning, #e8b75e);
+}
+
+/* Optional reference-matched vertical navigation rail. It is decorative and
+   never invents interactive application routes or actions. */
+.dashboard-result[data-has-sidebar="true"][data-sidebar-position="left"] {
+  padding-left: calc(16px + var(--db-rail-width));
+}
+
+.dashboard-result[data-has-sidebar="true"][data-sidebar-position="right"] {
+  padding-right: calc(16px + var(--db-rail-width));
+}
+
+.dashboard-result-rail {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  width: var(--db-rail-width);
+  align-items: center;
+  flex-direction: column;
+  gap: 18px;
+  padding: 16px 8px;
+  color: var(--db-muted, #aab2d8);
+  background: color-mix(in srgb, var(--db-bg, #111633) 86%, var(--db-surface, #1d2452));
+  border-color: color-mix(in srgb, var(--db-border, #39416f) 65%, transparent);
+  border-style: solid;
+}
+
+.dashboard-result[data-sidebar-position="left"] .dashboard-result-rail {
+  left: 0;
+  border-width: 0 1px 0 0;
+}
+
+.dashboard-result[data-sidebar-position="right"] .dashboard-result-rail {
+  right: 0;
+  border-width: 0 0 0 1px;
+}
+
+.dashboard-result-rail > span {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: max(6px, calc(var(--db-radius, 14px) - 5px));
+  color: var(--db-muted, #aab2d8);
+}
+
+.dashboard-result-rail .dashboard-result-rail-brand {
+  margin-bottom: 8px;
+  color: var(--db-primary, #777bff);
+}
+
+.dashboard-result-rail .dashboard-result-rail-active {
+  color: var(--db-text, #f3f5ff);
+  background: color-mix(in srgb, var(--db-primary, #777bff) 26%, var(--db-surface, #1d2452));
+}
+
+.dashboard-result-rail .dashboard-result-rail-spacer {
+  flex: 1 1 auto;
+  width: 1px;
+  height: auto;
+  background: transparent;
+}
+
+/* Match the reference's card treatment rather than imposing one fixed style. */
+.dashboard-result[data-card-style="flat"] .dashboard-result-kpi-panel,
+.dashboard-result[data-card-style="flat"] .dashboard-result-top-items,
+.dashboard-result[data-card-style="flat"] .dashboard-result-trend-panel,
+.dashboard-result[data-card-style="flat"] .dashboard-result-chart,
+.dashboard-result[data-card-style="flat"] .dashboard-result-filterbar,
+.dashboard-result[data-card-style="flat"] .dashboard-result-data {
+  box-shadow: none;
+  border-color: transparent;
+  background: transparent;
+}
+
+.dashboard-result[data-card-style="outlined"] .dashboard-result-kpi-panel,
+.dashboard-result[data-card-style="outlined"] .dashboard-result-top-items,
+.dashboard-result[data-card-style="outlined"] .dashboard-result-trend-panel,
+.dashboard-result[data-card-style="outlined"] .dashboard-result-chart,
+.dashboard-result[data-card-style="outlined"] .dashboard-result-filterbar,
+.dashboard-result[data-card-style="outlined"] .dashboard-result-data {
+  box-shadow: none;
+}
+
+.dashboard-result[data-card-style="glass"] .dashboard-result-kpi-panel,
+.dashboard-result[data-card-style="glass"] .dashboard-result-top-items,
+.dashboard-result[data-card-style="glass"] .dashboard-result-trend-panel,
+.dashboard-result[data-card-style="glass"] .dashboard-result-chart,
+.dashboard-result[data-card-style="glass"] .dashboard-result-filterbar,
+.dashboard-result[data-card-style="glass"] .dashboard-result-data {
+  background: color-mix(in srgb, var(--db-surface, #1d2452) 72%, transparent);
+  backdrop-filter: blur(14px);
+}
+
+.dashboard-result[data-card-style="elevated"] .dashboard-result-kpi-panel,
+.dashboard-result[data-card-style="elevated"] .dashboard-result-top-items,
+.dashboard-result[data-card-style="elevated"] .dashboard-result-trend-panel,
+.dashboard-result[data-card-style="elevated"] .dashboard-result-chart {
+  box-shadow: 0 16px 34px color-mix(in srgb, var(--db-bg, #111633) 70%, #000);
+}
+
+.dashboard-result[data-header-style="minimal"] .dashboard-result-topbar {
+  background: transparent;
+  border-bottom-color: transparent;
+}
+
+.dashboard-result[data-header-style="sticky"] .dashboard-result-topbar,
+.dashboard-result[data-header-style="fixed"] .dashboard-result-topbar {
+  position: sticky;
+  z-index: 3;
+  top: 0;
+  backdrop-filter: blur(14px);
+}
+
+.dashboard-result[data-content-alignment="centered"] .dashboard-result-titlebar {
+  max-width: 1440px;
+  margin-right: auto;
+  margin-left: auto;
+}
+
+.dashboard-result[data-orientation="portrait"] .dashboard-result-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (max-width: 720px) {
+  .dashboard-result-grid:not(.dashboard-result-grid-retail) > .dashboard-result-chart {
+    flex-basis: 100%;
+    min-width: 0;
+  }
+
+  .dashboard-result[data-has-sidebar="true"][data-sidebar-position="left"] {
+    --db-rail-width: 42px;
+    padding-left: calc(10px + var(--db-rail-width));
+  }
+
+  .dashboard-result[data-has-sidebar="true"][data-sidebar-position="right"] {
+    --db-rail-width: 42px;
+    padding-right: calc(10px + var(--db-rail-width));
+  }
+
+  .dashboard-result-rail {
+    gap: 12px;
+    padding: 12px 4px;
+  }
+
+  .dashboard-result-rail > span {
+    width: 30px;
+    height: 30px;
+  }
+
+  .dashboard-result-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Keep dashboard chart cards on the image-derived theme. ResearchChart.css
+   intentionally uses a white card for standalone research reports; scope this
+   override to DashboardResultPanel so report styling remains unchanged. */
+.dashboard-result .dashboard-result-chart > .research-chart-card {
+  color: var(--db-text, #f3f5ff);
+  background: linear-gradient(
+    145deg,
+    var(--db-surface-alt, var(--db-surface, #252e66)),
+    var(--db-surface, #1d2452)
+  );
+  border: 0;
+  border-radius: max(6px, calc(var(--db-radius, 14px) - 2px));
+  box-shadow: none;
+}
+
+.dashboard-result .research-chart-heading h3 {
+  color: var(--db-text, #f3f5ff);
+}
+
+.dashboard-result .research-chart-heading p {
+  color: var(--db-muted, #aab2d8);
+}
+
+.dashboard-result .research-chart-plot {
+  background: transparent;
+}
+
+.dashboard-result .research-chart-loading,
+.dashboard-result .research-chart-empty {
+  color: var(--db-muted, #aab2d8);
+  background: color-mix(
+    in srgb,
+    var(--db-surface-highlight, #303b7a) 24%,
+    var(--db-surface, #1d2452)
+  );
+  border-color: var(--db-border, #39416f);
+}
+
+.dashboard-result[data-card-style="flat"] .dashboard-result-chart > .research-chart-card {
+  background: transparent;
+}
+
+.dashboard-result[data-card-style="glass"] .dashboard-result-chart > .research-chart-card {
+  background: color-mix(in srgb, var(--db-surface, #1d2452) 70%, transparent);
+  backdrop-filter: blur(14px);
+}

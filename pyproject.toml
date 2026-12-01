@@ -48,16 +48,15 @@ deep-learning = [
     "torch>=2.14.1,<2.15",
 ]
 dev = [
-    "ipykernel>=7.4.0",
-    "matplotlib>=3.11.2",
-    "notebook>=7.6.4",
-    "optuna>=5.0.0",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.4.1.post1",
     "ruff>=0.17.3",
 ]
-mcp = [
-    "fastmcp>=4.1.6",
+research-notebooks = [
+    "ipykernel>=7.4.0",
+    "matplotlib>=3.11.2",
+    "notebook>=7.6.4",
+    "optuna>=5.0.0",
 ]
 ml = [
     "scikit-learn>=1.9.1",
@@ -68,7 +67,7 @@ ml = [
 # ==========================================
 
 [tool.uv]
-default-groups = "all"
+default-groups = ["dev", "data", "ml"]
 
 [tool.uv.sources]
 torch = [

@@ -7,6 +7,7 @@ export interface AuthContextValue {
   authError: string | null;
   login: (email: string, password: string) => Promise<void>;
   register: (email: string, password: string) => Promise<void>;
+  updateProfile: (payload: { display_name: string; email: string; avatar_data_url?: string | null }) => Promise<void>;
   logout: () => Promise<void>;
 }
 

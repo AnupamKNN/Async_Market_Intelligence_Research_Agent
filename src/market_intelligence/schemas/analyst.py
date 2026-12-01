@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, create_model
 
 
 class AnalyticalFinding(BaseModel):
@@ -99,3 +99,19 @@ class AnalystStructuredOutput(BaseModel):
     recommendations: list[str]
     limitations: list[str]
     confidence: Literal["high", "medium", "low"]
+
+
+def analyst_findings_schema_for_objectives(count: int) -> type[AnalystFindings]:
+    """Create a response schema that requires exactly one finding per objective."""
+
+    if not 1 <= count <= 8:
+        raise ValueError("Analyst objective count must be between one and eight.")
+
+    return create_model(
+        f"AnalystFindingsFor{count}Objectives",
+        __base__=AnalystFindings,
+        findings=(
+            list[AnalyticalFinding],
+            Field(min_length=count, max_length=count),
+        ),
+    )

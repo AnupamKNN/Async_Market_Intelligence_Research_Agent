@@ -113,6 +113,7 @@ export interface AuthUser {
   display_name: string;
   email_verified: boolean;
   created_at: string;
+  avatar_data_url?: string | null;
 }
 
 export interface AuthResponse {
@@ -135,6 +136,11 @@ export const authApi = {
       body: { email, password },
     }),
 
+  updateProfile: (payload: { display_name: string; email: string; avatar_data_url?: string | null }) =>
+    apiRequest<AuthUser>("/auth/profile", {
+      method: "PATCH",
+      body: payload,
+    }),
   logout: () =>
     apiRequest<{ message: string }>("/auth/logout", {
       method: "POST",

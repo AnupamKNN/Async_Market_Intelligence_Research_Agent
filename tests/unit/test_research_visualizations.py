@@ -153,3 +153,46 @@ def test_keeps_missing_growth_values_as_gaps():
 
     assert chart["series"][0]["data"][0]["y"] is None
     assert chart["series"][1]["data"][0]["y"] == 12.5
+
+def test_builds_charts_from_uploaded_dataset_analytics():
+    result = build_research_visualizations(
+        {},
+        uploaded_dataset_analytics={
+            "status": "completed",
+            "group_by": ["region"],
+            "aggregations": [
+                {"name": "total_sales", "operation": "sum", "column": "sales"},
+                {"name": "order_count", "operation": "count", "column": None},
+            ],
+            "results": [
+                {"region": "North", "total_sales": "150.5", "order_count": 3},
+                {"region": "South", "total_sales": "72.25", "order_count": 2},
+            ],
+        },
+    )
+
+    assert len(result["charts"]) == 2
+    sales_chart = next(chart for chart in result["charts"] if chart["id"] == "uploaded-total-sales")
+    assert sales_chart["chart_type"] == "bar"
+    assert sales_chart["series"][0]["data"][0]["x"] == "North"
+    assert sales_chart["series"][0]["data"][0]["y"] == 150.5
+    assert sales_chart["series"][0]["data"][0]["metadata"]["region"] == "North"
+
+
+def test_uploaded_dataset_date_grouping_uses_line_chart():
+    result = build_research_visualizations(
+        {},
+        uploaded_dataset_analytics={
+            "status": "completed",
+            "group_by": ["invoice_month"],
+            "aggregations": [
+                {"name": "net_sales", "operation": "sum", "column": "sales"},
+            ],
+            "results": [
+                {"invoice_month": "2025-01", "net_sales": 100},
+                {"invoice_month": "2025-02", "net_sales": 125},
+            ],
+        },
+    )
+
+    assert result["charts"][0]["chart_type"] == "line"

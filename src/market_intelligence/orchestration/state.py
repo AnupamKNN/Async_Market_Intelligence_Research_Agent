@@ -9,6 +9,7 @@ class ResearchState(TypedDict, total=False):
 
     # User input
     question: str
+    task_mode: str
     requested_sources: list[str]
     start_date: str | None
     end_date: str | None
@@ -16,6 +17,7 @@ class ResearchState(TypedDict, total=False):
     news_query: str | None
     max_articles: int
     product_limit: int
+    conversation_memory: list[dict[str, str]]
 
     # Research planning
     retrieval_mode: str

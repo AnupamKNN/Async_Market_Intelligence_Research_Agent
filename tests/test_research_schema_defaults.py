@@ -43,3 +43,15 @@ def test_revision_request_accepts_explicit_product_limit():
     )
 
     assert request.product_limit == 20
+
+def test_research_request_defaults_to_research_mode():
+    request = ResearchRequest(question="Analyze retail sales trends.")
+    assert request.task_mode == "research"
+
+
+def test_research_request_accepts_dashboard_mode():
+    request = ResearchRequest(
+        question="Generate a dashboard from this dataset.",
+        task_mode="dashboard",
+    )
+    assert request.task_mode == "dashboard"

@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -11,6 +12,7 @@ from market_intelligence.schemas.model_catalogue import (
     ProviderCatalogue,
     ProviderModel,
 )
+from market_intelligence.services.provider_access import enforce_personal_key_model_catalogue
 
 
 @pytest.fixture(scope="module")
@@ -108,21 +110,24 @@ def test_list_models_returns_catalogue_for_authenticated_user(
     authenticated_session,
     monkeypatch,
 ) -> None:
-    """Authenticated users receive the available provider catalogues."""
+    """Users without cloud keys receive local models and gated cloud catalogues."""
 
     user_id = authenticated_session
     captured = {}
 
     expected_catalogue = make_model_catalogue()
 
-    async def fake_get_model_catalogue(settings, **kwargs):
+    async def fake_get_user_model_context(settings, pool, requested_user_id):
         captured["settings"] = settings
-        return expected_catalogue
+        captured["user_id"] = requested_user_id
+        return SimpleNamespace(
+            catalogue=enforce_personal_key_model_catalogue(expected_catalogue, set())
+        )
 
     monkeypatch.setattr(
         models_endpoint,
-        "get_model_catalogue",
-        fake_get_model_catalogue,
+        "get_user_model_context",
+        fake_get_user_model_context,
     )
 
     response = client.get("/api/v1/models")
@@ -131,8 +136,8 @@ def test_list_models_returns_catalogue_for_authenticated_user(
 
     payload = response.json()
 
-    assert payload["default_provider"] == "groq"
-    assert payload["default_model"] == "qwen/qwen3.8-27b"
+    assert payload["default_provider"] == "ollama"
+    assert payload["default_model"] == "qwen3.5:9b"
 
     providers = {
         provider["provider"]: provider
@@ -144,18 +149,10 @@ def test_list_models_returns_catalogue_for_authenticated_user(
     # Groq catalogue
     groq = providers["groq"]
 
-    assert groq["configured"] is True
-    assert groq["available"] is True
-
-    groq_models = {
-        model["model_id"]: model
-        for model in groq["models"]
-    }
-
-    assert groq_models["qwen/qwen3.8-27b"]["supports_research"] is True
-    assert groq_models["qwen/qwen3.8-27b"]["preview"] is True
-
-    assert groq_models["whisper-large-v3"]["supports_research"] is False
+    assert groq["configured"] is False
+    assert groq["available"] is False
+    assert groq["models"] == []
+    assert "Add your own Groq API key" in groq["error"]
 
     # Ollama catalogue
     ollama = providers["ollama"]
@@ -171,6 +168,7 @@ def test_list_models_returns_catalogue_for_authenticated_user(
     assert openai["models"] == []
 
     assert captured["settings"] is app.state.settings
+    assert captured["user_id"] == user_id
 
     # Ensure actual provider credentials are never exposed.
     assert "groq-test-key" not in response.text
@@ -198,13 +196,13 @@ def test_list_models_hides_internal_errors(
 ) -> None:
     """Unexpected catalogue errors must not expose internal details."""
 
-    async def fake_get_model_catalogue(*args, **kwargs):
+    async def fake_get_user_model_context(*args, **kwargs):
         raise RuntimeError("Internal provider credentials or connection details.")
 
     monkeypatch.setattr(
         models_endpoint,
-        "get_model_catalogue",
-        fake_get_model_catalogue,
+        "get_user_model_context",
+        fake_get_user_model_context,
     )
 
     response = client.get("/api/v1/models")

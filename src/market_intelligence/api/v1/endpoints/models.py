@@ -12,9 +12,7 @@ from market_intelligence.api.v1.dependencies import (
 from market_intelligence.schemas.model_catalogue import (
     ModelCatalogueResponse,
 )
-from market_intelligence.services.model_catalogue import (
-    get_model_catalogue,
-)
+from market_intelligence.services.user_model_context import get_user_model_context
 
 router = APIRouter(
     prefix="/models",
@@ -38,9 +36,12 @@ async def list_available_models(
     """List available models across configured providers."""
 
     try:
-        return await get_model_catalogue(
+        context = await get_user_model_context(
             request.app.state.settings,
+            request.app.state.db_pool,
+            session["user_id"],
         )
+        return context.catalogue
 
     except Exception as exc:
         logger.exception(

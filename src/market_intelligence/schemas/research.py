@@ -4,9 +4,12 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from market_intelligence.services.agent_guardrails import validate_research_question
+
 
 class ResearchRequest(BaseModel):
     question: str = Field(max_length=5000)
+    task_mode: Literal["research", "dashboard"] = "research"
 
     model_provider: Literal["ollama", "groq", "openai"] | None = None
 
@@ -20,12 +23,7 @@ class ResearchRequest(BaseModel):
     @field_validator("question")
     @classmethod
     def validate_question(cls, value: str) -> str:
-        value = value.strip()
-
-        if not value:
-            raise ValueError("Question cannot be empty.")
-
-        return value
+        return validate_research_question(value)
 
     conversation_id: UUID | None = None
 
@@ -99,12 +97,7 @@ class ResearchJobRevisionRequest(BaseModel):
     @field_validator("question")
     @classmethod
     def validate_question(cls, value: str) -> str:
-        value = value.strip()
-
-        if not value:
-            raise ValueError("Question cannot be empty.")
-
-        return value
+        return validate_research_question(value)
 
 
 class ResearchJobAccepted(BaseModel):

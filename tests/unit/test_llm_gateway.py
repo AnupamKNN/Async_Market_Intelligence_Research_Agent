@@ -27,12 +27,14 @@ def test_ollama_gateway_forwards_reasoning_false(monkeypatch):
         model="qwen3.5:9b",
         temperature=0.0,
         max_completion_tokens=3072,
+        context_length=8192,
         reasoning=False,
     )
 
     assert isinstance(model, FakeChatOllama)
     assert captured["reasoning"] is False
     assert captured["num_predict"] == 3072
+    assert captured["num_ctx"] == 8192
     assert captured["temperature"] == 0.0
 
 
@@ -60,3 +62,4 @@ def test_ollama_gateway_preserves_default_reasoning_setting(monkeypatch):
     )
 
     assert captured["reasoning"] is None
+    assert "num_ctx" not in captured

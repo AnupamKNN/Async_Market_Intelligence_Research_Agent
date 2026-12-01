@@ -13,6 +13,7 @@ from market_intelligence.cache.client import (
 )
 from market_intelligence.core.config import Settings
 from market_intelligence.db.pool import create_database_pool
+from market_intelligence.db.repositories.conversations import list_conversation_jobs
 from market_intelligence.db.repositories.datasets import (
     get_dataset_columns,
     get_ready_dataset_for_user,
@@ -32,11 +33,18 @@ from market_intelligence.orchestration.graph import build_research_graph
 from market_intelligence.orchestration.visualizations import (
     build_research_visualizations,
 )
+from market_intelligence.services.agent_guardrails import validate_dashboard_snapshot
+from market_intelligence.services.conversation_memory import build_conversation_memory
+from market_intelligence.services.dashboard_builder import build_dashboard_snapshot
 from market_intelligence.services.dataset_analytics_context import (
     UploadedDatasetContext,
 )
 from market_intelligence.services.dataset_ingestion import (
     resolve_registered_dataset_file,
+)
+from market_intelligence.services.llm_gateway import (
+    configure_langsmith,
+    llm_execution_context,
 )
 from market_intelligence.services.reference_image_analyzer import (
     analyze_reference_images,
@@ -59,6 +67,8 @@ from market_intelligence.services.research_queue import (
     get_pending_delivery_count,
     publish_job_event,
 )
+from market_intelligence.services.research_report import iter_report_chunks
+from market_intelligence.services.user_secrets import apply_user_provider_credentials
 
 logging.basicConfig(
     level=logging.INFO,
@@ -300,6 +310,7 @@ async def prepare_research_graph_input(
     # These fields configure execution, not graph state.
     graph_payload.pop("model_provider", None)
     graph_payload.pop("model_id", None)
+    graph_payload.pop("conversation_id", None)
 
     # Never accept a client-supplied design specification.
     graph_payload.pop("dashboard_design_spec", None)
@@ -330,7 +341,7 @@ async def prepare_research_graph_input(
 
     return graph_payload
 
-async def execute_research_graph(
+async def _execute_research_graph(
     job_id: UUID,
     payload: dict[str, Any],
     settings: Settings,
@@ -356,48 +367,35 @@ async def execute_research_graph(
             bridge.tools,
             settings=settings,
             uploaded_dataset_context=uploaded_dataset_context,
+            redis_client=redis,
+            cache_user_id=str(job_owner_id) if job_owner_id else None,
+            cache_dataset_id=str(uploaded_dataset_context.dataset_id)
+            if uploaded_dataset_context else None,
         )
 
         final_state: dict[str, Any] = {}
         emitted_stages: set[str] = set()
+        report_streamed = False
 
-        progress_checks = [
-            (
-                "supervisor_decision",
-                "planning",
-                "Research plan prepared.",
-            ),
-            (
-                "internal_data",
-                "internal_retrieval",
-                "Internal data retrieval completed.",
-            ),
-            (
-                "external_evidence",
-                "external_retrieval",
-                "External evidence retrieval completed.",
-            ),
-            (
-                "quantitative_analysis",
-                "quantitative_analysis",
-                "Quantitative analysis completed.",
-            ),
-            (
-                "uploaded_dataset_analytics",
-                "uploaded_dataset_analytics",
-                "Uploaded dataset analytics completed.",
-            ),
-            (
-                "collector_findings",
-                "evidence_assessment",
-                "Evidence assessment completed.",
-            ),
-            (
-                "analyst_findings",
-                "interpretation",
-                "Analytical interpretation completed.",
-            ),
-        ]
+        task_mode = str(payload.get("task_mode") or "research")
+
+        if task_mode == "dashboard":
+            progress_checks = [
+                ("supervisor_decision", "dashboard_planning", "Dashboard structure and data requirements prepared."),
+                ("internal_data", "dataset_analysis", "Dataset metrics, trends and ranked dimensions retrieved."),
+                ("quantitative_analysis", "metric_validation", "Dashboard metrics and reconciliations validated."),
+                ("uploaded_dataset_analytics", "custom_dataset_analysis", "Uploaded dataset analytics completed."),
+            ]
+        else:
+            progress_checks = [
+                ("supervisor_decision", "planning", "Research plan prepared."),
+                ("internal_data", "internal_retrieval", "Internal data retrieval completed."),
+                ("external_evidence", "external_retrieval", "External evidence retrieval completed."),
+                ("quantitative_analysis", "quantitative_analysis", "Quantitative analysis completed."),
+                ("uploaded_dataset_analytics", "uploaded_dataset_analytics", "Uploaded dataset analytics completed."),
+                ("collector_findings", "evidence_assessment", "Evidence assessment completed."),
+                ("analyst_findings", "interpretation", "Analytical interpretation completed."),
+            ]
 
         async for snapshot in graph.astream(
             graph_input,
@@ -419,33 +417,169 @@ async def execute_research_graph(
                         },
                     )
 
+                    if task_mode == "dashboard" and key == "supervisor_decision":
+                        await publish_event_best_effort(
+                            redis, job_id, "progress",
+                            {
+                                "stage": "reference_design",
+                                "message": (
+                                    "Applying the reference image's layout, palette and typography."
+                                    if graph_input.get("dashboard_design_spec")
+                                    else "Selecting a clean, responsive dashboard layout and visual system."
+                                ),
+                            },
+                        )
+
+            # Stream the completed narrative progressively over the existing
+            # authenticated SSE channel. Tables are sent row-by-row so the
+            # report becomes readable while the job is finalizing.
+            report_text = snapshot.get("report")
+            if (
+                task_mode != "dashboard"
+                and not report_streamed
+                and isinstance(report_text, str)
+                and report_text.strip()
+            ):
+                report_streamed = True
+                report_chunks = iter_report_chunks(report_text, max_chars=112)
+                logger.info(
+                    "[REPORT STREAM] Starting progressive delivery for job %s: %d chunks, %d characters.",
+                    job_id,
+                    len(report_chunks),
+                    len(report_text),
+                )
+                await publish_event_best_effort(
+                    redis, job_id, "report_started", {"message": "Your report is being prepared."}
+                )
+                for chunk_index, report_chunk in enumerate(report_chunks, start=1):
+                    await publish_event_best_effort(
+                        redis, job_id, "report_chunk", {"chunk": report_chunk}
+                    )
+                    # A 6ms delay is usually swallowed by browser paint batching.
+                    # This cadence makes progressive writing visible without
+                    # materially delaying a normal-sized report.
+                    if chunk_index < len(report_chunks):
+                        await asyncio.sleep(0.035)
+                await publish_event_best_effort(
+                    redis, job_id, "report_stream_complete", {"message": "Report text streamed."}
+                )
+                logger.info(
+                    "[REPORT STREAM] Finished progressive delivery for job %s: %d chunks published.",
+                    job_id,
+                    len(report_chunks),
+                )
+
         report = final_state.get("report")
 
-        if not report:
+        if task_mode != "dashboard" and not report:
             raise RuntimeError("Research graph completed without generating a report.")
 
         internal_data = final_state.get("internal_data")
-
         if not isinstance(internal_data, dict):
             internal_data = {}
 
-        visualizations = build_research_visualizations(internal_data)
+        uploaded_analytics = final_state.get("uploaded_dataset_analytics")
+        source_dataset_id = (
+            str(uploaded_dataset_context.dataset_id)
+            if uploaded_dataset_context is not None
+            else None
+        )
 
-        return {
-            "report": report,
+        # An explicitly selected uploaded dataset is the sole chart source for
+        # both research reports and dashboards. The general research graph may
+        # also retrieve built-in Online Retail analytics; never mix those
+        # internal charts into a user-selected CSV report.
+        visualization_internal_data = {} if source_dataset_id else internal_data
+
+        visualizations = build_research_visualizations(
+            visualization_internal_data,
+            uploaded_dataset_analytics=uploaded_analytics,
+            source_dataset_id=source_dataset_id,
+        )
+
+        result = {
+            "task_mode": task_mode,
+            "source_dataset_id": source_dataset_id,
+            "report": report or "",
             "analyst_findings": final_state.get("analyst_findings"),
             "collector_findings": final_state.get("collector_findings"),
             "evidence_grade": final_state.get("evidence_grade"),
             "quantitative_analysis": final_state.get("quantitative_analysis"),
             "uploaded_dataset_analytics_plan": final_state.get("uploaded_dataset_analytics_plan"),
-            "uploaded_dataset_analytics": final_state.get("uploaded_dataset_analytics"),
-            "uploaded_dataset_analytics_status": final_state.get(
-                "uploaded_dataset_analytics_status"
-            ),
+            "uploaded_dataset_analytics": uploaded_analytics,
+            "uploaded_dataset_analytics_status": final_state.get("uploaded_dataset_analytics_status"),
             "visualizations": visualizations,
-            "dashboard_design_spec": final_state.get("dashboard_design_spec"),
+            "dashboard_design_spec": final_state.get("dashboard_design_spec") or graph_input.get("dashboard_design_spec"),
             "errors": final_state.get("errors", []),
         }
+
+        if task_mode == "dashboard":
+            title_source_name = None
+            if uploaded_dataset_context is not None:
+                title_source_name = (
+                    uploaded_dataset_context.original_filename
+                    or uploaded_dataset_context.dataset_name
+                )
+                logger.info(
+                    "Dashboard naming inputs for job %s: original_filename=%r, registered_name=%r",
+                    job_id,
+                    uploaded_dataset_context.original_filename,
+                    uploaded_dataset_context.dataset_name,
+                )
+
+            dashboard = build_dashboard_snapshot(
+                str(payload.get("question") or "Dataset dashboard"),
+                {**result, "internal_data": internal_data, "report": ""},
+                dataset_name=title_source_name,
+            )
+            result["dashboard"] = validate_dashboard_snapshot(dashboard)
+            result["report"] = ""
+
+            await publish_event_best_effort(
+                redis, job_id, "progress",
+                {"stage": "visualization_generation", "message": f"Generated {len(visualizations.get('charts', []))} interactive charts from the dataset."},
+            )
+            await publish_event_best_effort(
+                redis, job_id, "progress",
+                {"stage": "dashboard_composition", "message": "Arranged KPI cards, charts, filters and analytical details."},
+            )
+            await publish_event_best_effort(
+                redis, job_id, "progress",
+                {"stage": "dashboard_ready", "message": "Your interactive dashboard is ready."},
+            )
+
+        return result
+
+
+async def execute_research_graph(
+    job_id: UUID,
+    payload: dict[str, Any],
+    settings: Settings,
+    redis: Any,
+    *,
+    uploaded_dataset_context: UploadedDatasetContext | None = None,
+    pool: Any | None = None,
+    job_owner_id: UUID | None = None,
+) -> dict[str, Any]:
+    """Run the graph with isolated correlation metadata for observability."""
+
+    configure_langsmith(settings)
+    with llm_execution_context(
+        job_id=str(job_id),
+        user_id=str(job_owner_id) if job_owner_id else None,
+        task_mode=str(payload.get("task_mode") or "research"),
+        conversation_id=str(payload.get("conversation_id"))
+        if payload.get("conversation_id") else None,
+    ):
+        return await _execute_research_graph(
+            job_id,
+            payload,
+            settings,
+            redis,
+            uploaded_dataset_context=uploaded_dataset_context,
+            pool=pool,
+            job_owner_id=job_owner_id,
+        )
 
 
 async def execute_with_heartbeat(
@@ -603,7 +737,11 @@ async def process_research_job(
                 job_id,
                 "completed",
                 {
-                    "message": "Research report generated successfully.",
+                    "message": (
+                        "Dashboard generated successfully."
+                        if payload.get("task_mode") == "dashboard"
+                        else "Research report generated successfully."
+                    ),
                     "status": "completed",
                 },
             )
@@ -662,9 +800,21 @@ async def process_research_job(
 
         payload = execution_context["request_payload"]
         job_owner_id = execution_context["user_id"]
+        conversation_id = execution_context.get("conversation_id")
+        if conversation_id is not None and job_owner_id is not None:
+            prior_turns = await list_conversation_jobs(
+                pool, conversation_id, job_owner_id
+            )
+            payload["conversation_memory"] = build_conversation_memory(
+                prior_turns, current_job_id=job_id
+            )
+            payload["conversation_id"] = str(conversation_id)
         effective_settings = resolve_research_model_settings(
             settings,
             payload,
+        )
+        effective_settings = await apply_user_provider_credentials(
+            effective_settings, pool, job_owner_id
         )
 
         uploaded_dataset_context: UploadedDatasetContext | None = None
@@ -721,6 +871,7 @@ async def process_research_job(
                 row_count=dataset_record["row_count"],
                 column_count=dataset_record["column_count"],
                 columns=tuple(dict(column) for column in column_records),
+                original_filename=dataset_record["original_filename"],
             )
 
             if not column_records:
@@ -737,7 +888,11 @@ async def process_research_job(
             job_id,
             "started",
             {
-                "message": "Research execution started.",
+                "message": (
+                    "Dashboard generation started."
+                    if payload.get("task_mode") == "dashboard"
+                    else "Research execution started."
+                ),
                 "status": "running",
             },
         )
@@ -795,7 +950,11 @@ async def process_research_job(
             job_id,
             "completed",
             {
-                "message": "Research report generated successfully.",
+                "message": (
+                    "Dashboard generated successfully."
+                    if payload.get("task_mode") == "dashboard"
+                    else "Research report generated successfully."
+                ),
                 "status": "completed",
             },
         )
@@ -913,6 +1072,7 @@ async def run_worker() -> None:
     """Start the research consumer and transactional outbox publisher."""
 
     settings = Settings()
+    configure_langsmith(settings)
 
     redis = create_redis_client(settings)
     pool = None

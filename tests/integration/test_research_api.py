@@ -1,5 +1,6 @@
 import json
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
@@ -39,6 +40,69 @@ def authenticated_session():
     yield user_id, csrf_token
 
     app.dependency_overrides.pop(get_authenticated_session, None)
+
+
+@pytest.fixture(autouse=True)
+def use_local_model_default_without_cloud_credentials(monkeypatch):
+    """Unconfigured test users inherit the safe local model default."""
+
+    async def fake_get_user_model_context(settings, pool, user_id):
+        safe_settings = settings.model_copy(
+            update={"groq_api_key": None, "openai_api_key": None}
+        )
+        return SimpleNamespace(
+            settings=safe_settings,
+            configured_providers=frozenset(),
+            catalogue=SimpleNamespace(
+                default_provider="ollama",
+                default_model="qwen3.5:9b",
+                providers=[
+                    SimpleNamespace(
+                        provider="ollama",
+                        configured=True,
+                        available=True,
+                        models=[
+                            SimpleNamespace(
+                                model_id="qwen3.5:9b",
+                                available=True,
+                                supports_research=True,
+                            )
+                        ],
+                    )
+                ],
+            ),
+        )
+
+    monkeypatch.setattr(
+        research_endpoint,
+        "get_user_model_context",
+        fake_get_user_model_context,
+    )
+
+
+def mock_personal_groq_key(monkeypatch):
+    """Simulate a user who saved their own Groq key in Settings."""
+
+    async def fake_get_user_model_context(settings, pool, user_id):
+        from pydantic import SecretStr
+
+        user_settings = settings.model_copy(
+            update={"groq_api_key": SecretStr("test-user-groq-key")}
+        )
+        return SimpleNamespace(
+            settings=user_settings,
+            configured_providers=frozenset({"groq"}),
+            catalogue=SimpleNamespace(
+                default_provider="groq",
+                default_model="qwen/qwen3.8-27b",
+            ),
+        )
+
+    monkeypatch.setattr(
+        research_endpoint,
+        "get_user_model_context",
+        fake_get_user_model_context,
+    )
 
 
 def test_authenticated_user_can_submit_research(
@@ -98,6 +162,8 @@ def test_authenticated_user_can_submit_research(
     assert created["conversation_user_id"] == user_id
     assert created["payload"]["question"] == "Summarize sales trends."
     assert created["payload"]["product_limit"] == 10
+    assert created["payload"]["model_provider"] == "ollama"
+    assert created["payload"]["model_id"] == "qwen3.5:9b"
 
     assert created["conversation_id"] == created["job_conversation_id"]
     assert str(created["job_id"]) == response_data["job_id"]
@@ -1097,6 +1163,7 @@ def test_submit_research_persists_explicit_model_selection(
     monkeypatch,
 ):
     user_id, csrf_token = authenticated_session
+    mock_personal_groq_key(monkeypatch)
     created = {}
 
     async def fake_validate(settings, provider, model_id, *, requires_vision=False):
@@ -1158,6 +1225,7 @@ def test_submit_research_rejects_invalid_model_before_persistence(
     monkeypatch,
 ):
     _, csrf_token = authenticated_session
+    mock_personal_groq_key(monkeypatch)
     persistence_calls = []
 
     async def fake_validate(settings, provider, model_id, *, requires_vision=False):
@@ -1208,6 +1276,7 @@ def test_submit_research_returns_503_when_model_provider_is_unavailable(
     monkeypatch,
 ):
     _, csrf_token = authenticated_session
+    mock_personal_groq_key(monkeypatch)
     persistence_calls = []
 
     async def fake_validate(settings, provider, model_id, *, requires_vision=False):
@@ -1249,4 +1318,35 @@ def test_submit_research_returns_503_when_model_provider_is_unavailable(
 
     assert response.status_code == 503
     assert "Unable to retrieve models" in response.json()["detail"]
+    assert persistence_calls == []
+
+
+def test_explicit_groq_selection_requires_personal_key(
+    client: TestClient,
+    authenticated_session,
+    monkeypatch,
+):
+    _, csrf_token = authenticated_session
+    persistence_calls = []
+
+    async def fail_if_called(*args, **kwargs):
+        persistence_calls.append(True)
+        raise AssertionError("Research must not be persisted without a personal Groq key.")
+
+    monkeypatch.setattr(research_endpoint, "create_research_conversation", fail_if_called)
+    monkeypatch.setattr(research_endpoint, "create_research_job", fail_if_called)
+
+    client.cookies.set("mi_csrf", csrf_token)
+    response = client.post(
+        "/api/v1/research/jobs",
+        json={
+            "question": "Analyze market trends.",
+            "model_provider": "groq",
+            "model_id": "qwen/qwen3.8-27b",
+        },
+        headers={"X-CSRF-Token": csrf_token},
+    )
+
+    assert response.status_code == 422
+    assert "Add your own Groq API key" in response.json()["detail"]
     assert persistence_calls == []

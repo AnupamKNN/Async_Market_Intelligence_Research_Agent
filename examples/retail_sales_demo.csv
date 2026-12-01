@@ -1,0 +1,289 @@
+InvoiceNo,StockCode,Description,Category,Quantity,InvoiceDate,UnitPrice,CustomerID,Country,Region,Channel
+10001,SKU-100,Wireless Mouse,Accessories,3,2025-01-02,18.50,5007,United Kingdom,North,Retail
+10002,SKU-110,Mechanical Keyboard,Accessories,4,2025-01-05,72.00,5020,United Kingdom,North,Online
+10003,SKU-120,USB-C Hub,Accessories,5,2025-01-08,39.00,5033,United Kingdom,North,Retail
+10004,SKU-200,Desk Lamp,Home Office,6,2025-01-11,31.50,5046,United Kingdom,North,Online
+10005,SKU-210,Ergonomic Chair,Furniture,7,2025-01-14,185.00,5059,United Kingdom,North,Retail
+10006,SKU-220,Monitor Stand,Furniture,8,2025-01-17,48.00,5072,United Kingdom,North,Online
+10007,SKU-100,Wireless Mouse,Accessories,4,2025-01-07,18.50,5107,Germany,South,Online
+10008,SKU-110,Mechanical Keyboard,Accessories,5,2025-01-10,72.00,5120,Germany,South,Retail
+10009,SKU-120,USB-C Hub,Accessories,6,2025-01-13,39.00,5133,Germany,South,Online
+10010,SKU-200,Desk Lamp,Home Office,7,2025-01-16,31.50,5146,Germany,South,Retail
+10011,SKU-210,Ergonomic Chair,Furniture,8,2025-01-19,185.00,5159,Germany,South,Online
+10012,SKU-220,Monitor Stand,Furniture,9,2025-01-22,48.00,5172,Germany,South,Retail
+10013,SKU-100,Wireless Mouse,Accessories,5,2025-01-12,18.50,5207,France,West,Retail
+10014,SKU-110,Mechanical Keyboard,Accessories,6,2025-01-15,72.00,5220,France,West,Online
+10015,SKU-120,USB-C Hub,Accessories,7,2025-01-18,39.00,5233,France,West,Retail
+10016,SKU-200,Desk Lamp,Home Office,8,2025-01-21,31.50,5246,France,West,Online
+10017,SKU-210,Ergonomic Chair,Furniture,9,2025-01-24,185.00,5259,France,West,Retail
+10018,SKU-220,Monitor Stand,Furniture,2,2025-01-02,48.00,5272,France,West,Online
+10019,SKU-100,Wireless Mouse,Accessories,6,2025-01-17,18.50,5307,Netherlands,East,Online
+10020,SKU-110,Mechanical Keyboard,Accessories,7,2025-01-20,72.00,5320,Netherlands,East,Retail
+10021,SKU-120,USB-C Hub,Accessories,8,2025-01-23,39.00,5333,Netherlands,East,Online
+10022,SKU-200,Desk Lamp,Home Office,9,2025-01-26,31.50,5346,Netherlands,East,Retail
+10023,SKU-210,Ergonomic Chair,Furniture,2,2025-01-04,185.00,5359,Netherlands,East,Online
+10024,SKU-220,Monitor Stand,Furniture,3,2025-01-07,48.00,5372,Netherlands,East,Retail
+10025,SKU-100,Wireless Mouse,Accessories,4,2025-02-02,18.50,5014,United Kingdom,North,Online
+10026,SKU-110,Mechanical Keyboard,Accessories,5,2025-02-05,72.00,5027,United Kingdom,North,Retail
+10027,SKU-120,USB-C Hub,Accessories,6,2025-02-08,39.00,5040,United Kingdom,North,Online
+10028,SKU-200,Desk Lamp,Home Office,7,2025-02-11,31.50,5053,United Kingdom,North,Retail
+10029,SKU-210,Ergonomic Chair,Furniture,8,2025-02-14,185.00,5066,United Kingdom,North,Online
+10030,SKU-220,Monitor Stand,Furniture,9,2025-02-17,48.00,5079,United Kingdom,North,Retail
+10031,SKU-100,Wireless Mouse,Accessories,5,2025-02-07,18.50,5114,Germany,South,Retail
+10032,SKU-110,Mechanical Keyboard,Accessories,6,2025-02-10,72.00,5127,Germany,South,Online
+10033,SKU-120,USB-C Hub,Accessories,7,2025-02-13,39.00,5140,Germany,South,Retail
+10034,SKU-200,Desk Lamp,Home Office,8,2025-02-16,31.50,5153,Germany,South,Online
+10035,SKU-210,Ergonomic Chair,Furniture,9,2025-02-19,185.00,5166,Germany,South,Retail
+10036,SKU-220,Monitor Stand,Furniture,2,2025-02-22,48.00,5179,Germany,South,Online
+10037,SKU-100,Wireless Mouse,Accessories,6,2025-02-12,18.50,5214,France,West,Online
+10038,SKU-110,Mechanical Keyboard,Accessories,7,2025-02-15,72.00,5227,France,West,Retail
+10039,SKU-120,USB-C Hub,Accessories,8,2025-02-18,39.00,5240,France,West,Online
+10040,SKU-200,Desk Lamp,Home Office,9,2025-02-21,31.50,5253,France,West,Retail
+10041,SKU-210,Ergonomic Chair,Furniture,2,2025-02-24,185.00,5266,France,West,Online
+10042,SKU-220,Monitor Stand,Furniture,3,2025-02-02,48.00,5279,France,West,Retail
+10043,SKU-100,Wireless Mouse,Accessories,7,2025-02-17,18.50,5314,Netherlands,East,Retail
+10044,SKU-110,Mechanical Keyboard,Accessories,8,2025-02-20,72.00,5327,Netherlands,East,Online
+10045,SKU-120,USB-C Hub,Accessories,9,2025-02-23,39.00,5340,Netherlands,East,Retail
+10046,SKU-200,Desk Lamp,Home Office,2,2025-02-26,31.50,5353,Netherlands,East,Online
+10047,SKU-210,Ergonomic Chair,Furniture,3,2025-02-04,185.00,5366,Netherlands,East,Retail
+10048,SKU-220,Monitor Stand,Furniture,4,2025-02-07,48.00,5379,Netherlands,East,Online
+10049,SKU-100,Wireless Mouse,Accessories,5,2025-03-02,18.50,5021,United Kingdom,North,Retail
+10050,SKU-110,Mechanical Keyboard,Accessories,6,2025-03-05,72.00,5034,United Kingdom,North,Online
+10051,SKU-120,USB-C Hub,Accessories,7,2025-03-08,39.00,5047,United Kingdom,North,Retail
+10052,SKU-200,Desk Lamp,Home Office,8,2025-03-11,31.50,5060,United Kingdom,North,Online
+10053,SKU-210,Ergonomic Chair,Furniture,9,2025-03-14,185.00,5073,United Kingdom,North,Retail
+10054,SKU-220,Monitor Stand,Furniture,2,2025-03-17,48.00,5001,United Kingdom,North,Online
+10055,SKU-100,Wireless Mouse,Accessories,6,2025-03-07,18.50,5121,Germany,South,Online
+10056,SKU-110,Mechanical Keyboard,Accessories,7,2025-03-10,72.00,5134,Germany,South,Retail
+10057,SKU-120,USB-C Hub,Accessories,8,2025-03-13,39.00,5147,Germany,South,Online
+10058,SKU-200,Desk Lamp,Home Office,9,2025-03-16,31.50,5160,Germany,South,Retail
+10059,SKU-210,Ergonomic Chair,Furniture,2,2025-03-19,185.00,5173,Germany,South,Online
+10060,SKU-220,Monitor Stand,Furniture,3,2025-03-22,48.00,5101,Germany,South,Retail
+10061,SKU-100,Wireless Mouse,Accessories,7,2025-03-12,18.50,5221,France,West,Retail
+10062,SKU-110,Mechanical Keyboard,Accessories,8,2025-03-15,72.00,5234,France,West,Online
+10063,SKU-120,USB-C Hub,Accessories,9,2025-03-18,39.00,5247,France,West,Retail
+10064,SKU-200,Desk Lamp,Home Office,2,2025-03-21,31.50,5260,France,West,Online
+10065,SKU-210,Ergonomic Chair,Furniture,3,2025-03-24,185.00,5273,France,West,Retail
+10066,SKU-220,Monitor Stand,Furniture,4,2025-03-02,48.00,5201,France,West,Online
+10067,SKU-100,Wireless Mouse,Accessories,8,2025-03-17,18.50,5321,Netherlands,East,Online
+10068,SKU-110,Mechanical Keyboard,Accessories,9,2025-03-20,72.00,5334,Netherlands,East,Retail
+10069,SKU-120,USB-C Hub,Accessories,2,2025-03-23,39.00,5347,Netherlands,East,Online
+10070,SKU-200,Desk Lamp,Home Office,3,2025-03-26,31.50,5360,Netherlands,East,Retail
+10071,SKU-210,Ergonomic Chair,Furniture,4,2025-03-04,185.00,5373,Netherlands,East,Online
+10072,SKU-220,Monitor Stand,Furniture,5,2025-03-07,48.00,5301,Netherlands,East,Retail
+10073,SKU-100,Wireless Mouse,Accessories,6,2025-04-02,18.50,5028,United Kingdom,North,Online
+10074,SKU-110,Mechanical Keyboard,Accessories,7,2025-04-05,72.00,5041,United Kingdom,North,Retail
+10075,SKU-120,USB-C Hub,Accessories,8,2025-04-08,39.00,5054,United Kingdom,North,Online
+10076,SKU-200,Desk Lamp,Home Office,9,2025-04-11,31.50,5067,United Kingdom,North,Retail
+10077,SKU-210,Ergonomic Chair,Furniture,2,2025-04-14,185.00,5080,United Kingdom,North,Online
+10078,SKU-220,Monitor Stand,Furniture,3,2025-04-17,48.00,5008,United Kingdom,North,Retail
+10079,SKU-100,Wireless Mouse,Accessories,7,2025-04-07,18.50,5128,Germany,South,Retail
+10080,SKU-110,Mechanical Keyboard,Accessories,8,2025-04-10,72.00,5141,Germany,South,Online
+10081,SKU-120,USB-C Hub,Accessories,9,2025-04-13,39.00,5154,Germany,South,Retail
+10082,SKU-200,Desk Lamp,Home Office,2,2025-04-16,31.50,5167,Germany,South,Online
+10083,SKU-210,Ergonomic Chair,Furniture,3,2025-04-19,185.00,5180,Germany,South,Retail
+10084,SKU-220,Monitor Stand,Furniture,4,2025-04-22,48.00,5108,Germany,South,Online
+10085,SKU-100,Wireless Mouse,Accessories,8,2025-04-12,18.50,5228,France,West,Online
+10086,SKU-110,Mechanical Keyboard,Accessories,9,2025-04-15,72.00,5241,France,West,Retail
+10087,SKU-120,USB-C Hub,Accessories,2,2025-04-18,39.00,5254,France,West,Online
+10088,SKU-200,Desk Lamp,Home Office,3,2025-04-21,31.50,5267,France,West,Retail
+10089,SKU-210,Ergonomic Chair,Furniture,4,2025-04-24,185.00,5280,France,West,Online
+10090,SKU-220,Monitor Stand,Furniture,5,2025-04-02,48.00,5208,France,West,Retail
+10091,SKU-100,Wireless Mouse,Accessories,9,2025-04-17,18.50,5328,Netherlands,East,Retail
+10092,SKU-110,Mechanical Keyboard,Accessories,2,2025-04-20,72.00,5341,Netherlands,East,Online
+10093,SKU-120,USB-C Hub,Accessories,3,2025-04-23,39.00,5354,Netherlands,East,Retail
+10094,SKU-200,Desk Lamp,Home Office,4,2025-04-26,31.50,5367,Netherlands,East,Online
+10095,SKU-210,Ergonomic Chair,Furniture,5,2025-04-04,185.00,5380,Netherlands,East,Retail
+10096,SKU-220,Monitor Stand,Furniture,6,2025-04-07,48.00,5308,Netherlands,East,Online
+10097,SKU-100,Wireless Mouse,Accessories,7,2025-05-02,18.50,5035,United Kingdom,North,Retail
+10098,SKU-110,Mechanical Keyboard,Accessories,8,2025-05-05,72.00,5048,United Kingdom,North,Online
+10099,SKU-120,USB-C Hub,Accessories,9,2025-05-08,39.00,5061,United Kingdom,North,Retail
+10100,SKU-200,Desk Lamp,Home Office,2,2025-05-11,31.50,5074,United Kingdom,North,Online
+10101,SKU-210,Ergonomic Chair,Furniture,3,2025-05-14,185.00,5002,United Kingdom,North,Retail
+10102,SKU-220,Monitor Stand,Furniture,4,2025-05-17,48.00,5015,United Kingdom,North,Online
+10103,SKU-100,Wireless Mouse,Accessories,8,2025-05-07,18.50,5135,Germany,South,Online
+10104,SKU-110,Mechanical Keyboard,Accessories,9,2025-05-10,72.00,5148,Germany,South,Retail
+10105,SKU-120,USB-C Hub,Accessories,2,2025-05-13,39.00,5161,Germany,South,Online
+10106,SKU-200,Desk Lamp,Home Office,3,2025-05-16,31.50,5174,Germany,South,Retail
+10107,SKU-210,Ergonomic Chair,Furniture,4,2025-05-19,185.00,5102,Germany,South,Online
+10108,SKU-220,Monitor Stand,Furniture,5,2025-05-22,48.00,5115,Germany,South,Retail
+10109,SKU-100,Wireless Mouse,Accessories,9,2025-05-12,18.50,5235,France,West,Retail
+10110,SKU-110,Mechanical Keyboard,Accessories,2,2025-05-15,72.00,5248,France,West,Online
+10111,SKU-120,USB-C Hub,Accessories,3,2025-05-18,39.00,5261,France,West,Retail
+10112,SKU-200,Desk Lamp,Home Office,4,2025-05-21,31.50,5274,France,West,Online
+10113,SKU-210,Ergonomic Chair,Furniture,5,2025-05-24,185.00,5202,France,West,Retail
+10114,SKU-220,Monitor Stand,Furniture,6,2025-05-02,48.00,5215,France,West,Online
+10115,SKU-100,Wireless Mouse,Accessories,2,2025-05-17,18.50,5335,Netherlands,East,Online
+10116,SKU-110,Mechanical Keyboard,Accessories,3,2025-05-20,72.00,5348,Netherlands,East,Retail
+10117,SKU-120,USB-C Hub,Accessories,4,2025-05-23,39.00,5361,Netherlands,East,Online
+10118,SKU-200,Desk Lamp,Home Office,5,2025-05-26,31.50,5374,Netherlands,East,Retail
+10119,SKU-210,Ergonomic Chair,Furniture,6,2025-05-04,185.00,5302,Netherlands,East,Online
+10120,SKU-220,Monitor Stand,Furniture,7,2025-05-07,48.00,5315,Netherlands,East,Retail
+10121,SKU-100,Wireless Mouse,Accessories,8,2025-06-02,18.50,5042,United Kingdom,North,Online
+10122,SKU-110,Mechanical Keyboard,Accessories,9,2025-06-05,72.00,5055,United Kingdom,North,Retail
+10123,SKU-120,USB-C Hub,Accessories,2,2025-06-08,39.00,5068,United Kingdom,North,Online
+10124,SKU-200,Desk Lamp,Home Office,3,2025-06-11,31.50,5081,United Kingdom,North,Retail
+10125,SKU-210,Ergonomic Chair,Furniture,4,2025-06-14,185.00,5009,United Kingdom,North,Online
+10126,SKU-220,Monitor Stand,Furniture,-1,2025-06-17,48.00,5022,United Kingdom,North,Retail
+10127,SKU-100,Wireless Mouse,Accessories,9,2025-06-07,18.50,5142,Germany,South,Retail
+10128,SKU-110,Mechanical Keyboard,Accessories,2,2025-06-10,72.00,5155,Germany,South,Online
+10129,SKU-120,USB-C Hub,Accessories,3,2025-06-13,39.00,5168,Germany,South,Retail
+10130,SKU-200,Desk Lamp,Home Office,4,2025-06-16,31.50,5181,Germany,South,Online
+10131,SKU-210,Ergonomic Chair,Furniture,5,2025-06-19,185.00,5109,Germany,South,Retail
+10132,SKU-220,Monitor Stand,Furniture,-1,2025-06-22,48.00,5122,Germany,South,Online
+10133,SKU-100,Wireless Mouse,Accessories,2,2025-06-12,18.50,5242,France,West,Online
+10134,SKU-110,Mechanical Keyboard,Accessories,3,2025-06-15,72.00,5255,France,West,Retail
+10135,SKU-120,USB-C Hub,Accessories,4,2025-06-18,39.00,5268,France,West,Online
+10136,SKU-200,Desk Lamp,Home Office,5,2025-06-21,31.50,5281,France,West,Retail
+10137,SKU-210,Ergonomic Chair,Furniture,6,2025-06-24,185.00,5209,France,West,Online
+10138,SKU-220,Monitor Stand,Furniture,-1,2025-06-02,48.00,5222,France,West,Retail
+10139,SKU-100,Wireless Mouse,Accessories,3,2025-06-17,18.50,5342,Netherlands,East,Retail
+10140,SKU-110,Mechanical Keyboard,Accessories,4,2025-06-20,72.00,5355,Netherlands,East,Online
+10141,SKU-120,USB-C Hub,Accessories,5,2025-06-23,39.00,5368,Netherlands,East,Retail
+10142,SKU-200,Desk Lamp,Home Office,6,2025-06-26,31.50,5381,Netherlands,East,Online
+10143,SKU-210,Ergonomic Chair,Furniture,7,2025-06-04,185.00,5309,Netherlands,East,Retail
+10144,SKU-220,Monitor Stand,Furniture,-1,2025-06-07,48.00,5322,Netherlands,East,Online
+10145,SKU-100,Wireless Mouse,Accessories,9,2025-07-02,18.50,5049,United Kingdom,North,Retail
+10146,SKU-110,Mechanical Keyboard,Accessories,2,2025-07-05,72.00,5062,United Kingdom,North,Online
+10147,SKU-120,USB-C Hub,Accessories,3,2025-07-08,39.00,5075,United Kingdom,North,Retail
+10148,SKU-200,Desk Lamp,Home Office,4,2025-07-11,31.50,5003,United Kingdom,North,Online
+10149,SKU-210,Ergonomic Chair,Furniture,-1,2025-07-14,185.00,5016,United Kingdom,North,Retail
+10150,SKU-220,Monitor Stand,Furniture,6,2025-07-17,48.00,5029,United Kingdom,North,Online
+10151,SKU-100,Wireless Mouse,Accessories,2,2025-07-07,18.50,5149,Germany,South,Online
+10152,SKU-110,Mechanical Keyboard,Accessories,3,2025-07-10,72.00,5162,Germany,South,Retail
+10153,SKU-120,USB-C Hub,Accessories,4,2025-07-13,39.00,5175,Germany,South,Online
+10154,SKU-200,Desk Lamp,Home Office,5,2025-07-16,31.50,5103,Germany,South,Retail
+10155,SKU-210,Ergonomic Chair,Furniture,-1,2025-07-19,185.00,5116,Germany,South,Online
+10156,SKU-220,Monitor Stand,Furniture,7,2025-07-22,48.00,5129,Germany,South,Retail
+10157,SKU-100,Wireless Mouse,Accessories,3,2025-07-12,18.50,5249,France,West,Retail
+10158,SKU-110,Mechanical Keyboard,Accessories,4,2025-07-15,72.00,5262,France,West,Online
+10159,SKU-120,USB-C Hub,Accessories,5,2025-07-18,39.00,5275,France,West,Retail
+10160,SKU-200,Desk Lamp,Home Office,6,2025-07-21,31.50,5203,France,West,Online
+10161,SKU-210,Ergonomic Chair,Furniture,-1,2025-07-24,185.00,5216,France,West,Retail
+10162,SKU-220,Monitor Stand,Furniture,8,2025-07-02,48.00,5229,France,West,Online
+10163,SKU-100,Wireless Mouse,Accessories,4,2025-07-17,18.50,5349,Netherlands,East,Online
+10164,SKU-110,Mechanical Keyboard,Accessories,5,2025-07-20,72.00,5362,Netherlands,East,Retail
+10165,SKU-120,USB-C Hub,Accessories,6,2025-07-23,39.00,5375,Netherlands,East,Online
+10166,SKU-200,Desk Lamp,Home Office,7,2025-07-26,31.50,5303,Netherlands,East,Retail
+10167,SKU-210,Ergonomic Chair,Furniture,-1,2025-07-04,185.00,5316,Netherlands,East,Online
+10168,SKU-220,Monitor Stand,Furniture,9,2025-07-07,48.00,5329,Netherlands,East,Retail
+10169,SKU-100,Wireless Mouse,Accessories,2,2025-08-02,18.50,5056,United Kingdom,North,Online
+10170,SKU-110,Mechanical Keyboard,Accessories,3,2025-08-05,72.00,5069,United Kingdom,North,Retail
+10171,SKU-120,USB-C Hub,Accessories,4,2025-08-08,39.00,5082,United Kingdom,North,Online
+10172,SKU-200,Desk Lamp,Home Office,-1,2025-08-11,31.50,5010,United Kingdom,North,Retail
+10173,SKU-210,Ergonomic Chair,Furniture,6,2025-08-14,185.00,5023,United Kingdom,North,Online
+10174,SKU-220,Monitor Stand,Furniture,7,2025-08-17,48.00,5036,United Kingdom,North,Retail
+10175,SKU-100,Wireless Mouse,Accessories,3,2025-08-07,18.50,5156,Germany,South,Retail
+10176,SKU-110,Mechanical Keyboard,Accessories,4,2025-08-10,72.00,5169,Germany,South,Online
+10177,SKU-120,USB-C Hub,Accessories,5,2025-08-13,39.00,5182,Germany,South,Retail
+10178,SKU-200,Desk Lamp,Home Office,-1,2025-08-16,31.50,5110,Germany,South,Online
+10179,SKU-210,Ergonomic Chair,Furniture,7,2025-08-19,185.00,5123,Germany,South,Retail
+10180,SKU-220,Monitor Stand,Furniture,8,2025-08-22,48.00,5136,Germany,South,Online
+10181,SKU-100,Wireless Mouse,Accessories,4,2025-08-12,18.50,5256,France,West,Online
+10182,SKU-110,Mechanical Keyboard,Accessories,5,2025-08-15,72.00,5269,France,West,Retail
+10183,SKU-120,USB-C Hub,Accessories,6,2025-08-18,39.00,5282,France,West,Online
+10184,SKU-200,Desk Lamp,Home Office,-1,2025-08-21,31.50,5210,France,West,Retail
+10185,SKU-210,Ergonomic Chair,Furniture,8,2025-08-24,185.00,5223,France,West,Online
+10186,SKU-220,Monitor Stand,Furniture,9,2025-08-02,48.00,5236,France,West,Retail
+10187,SKU-100,Wireless Mouse,Accessories,5,2025-08-17,18.50,5356,Netherlands,East,Retail
+10188,SKU-110,Mechanical Keyboard,Accessories,6,2025-08-20,72.00,5369,Netherlands,East,Online
+10189,SKU-120,USB-C Hub,Accessories,7,2025-08-23,39.00,5382,Netherlands,East,Retail
+10190,SKU-200,Desk Lamp,Home Office,-1,2025-08-26,31.50,5310,Netherlands,East,Online
+10191,SKU-210,Ergonomic Chair,Furniture,9,2025-08-04,185.00,5323,Netherlands,East,Retail
+10192,SKU-220,Monitor Stand,Furniture,2,2025-08-07,48.00,5336,Netherlands,East,Online
+10193,SKU-100,Wireless Mouse,Accessories,3,2025-09-02,18.50,5063,United Kingdom,North,Retail
+10194,SKU-110,Mechanical Keyboard,Accessories,4,2025-09-05,72.00,5076,United Kingdom,North,Online
+10195,SKU-120,USB-C Hub,Accessories,-1,2025-09-08,39.00,5004,United Kingdom,North,Retail
+10196,SKU-200,Desk Lamp,Home Office,6,2025-09-11,31.50,5017,United Kingdom,North,Online
+10197,SKU-210,Ergonomic Chair,Furniture,7,2025-09-14,185.00,5030,United Kingdom,North,Retail
+10198,SKU-220,Monitor Stand,Furniture,8,2025-09-17,48.00,5043,United Kingdom,North,Online
+10199,SKU-100,Wireless Mouse,Accessories,4,2025-09-07,18.50,5163,Germany,South,Online
+10200,SKU-110,Mechanical Keyboard,Accessories,5,2025-09-10,72.00,5176,Germany,South,Retail
+10201,SKU-120,USB-C Hub,Accessories,-1,2025-09-13,39.00,5104,Germany,South,Online
+10202,SKU-200,Desk Lamp,Home Office,7,2025-09-16,31.50,5117,Germany,South,Retail
+10203,SKU-210,Ergonomic Chair,Furniture,8,2025-09-19,185.00,5130,Germany,South,Online
+10204,SKU-220,Monitor Stand,Furniture,9,2025-09-22,48.00,5143,Germany,South,Retail
+10205,SKU-100,Wireless Mouse,Accessories,5,2025-09-12,18.50,5263,France,West,Retail
+10206,SKU-110,Mechanical Keyboard,Accessories,6,2025-09-15,72.00,5276,France,West,Online
+10207,SKU-120,USB-C Hub,Accessories,-1,2025-09-18,39.00,5204,France,West,Retail
+10208,SKU-200,Desk Lamp,Home Office,8,2025-09-21,31.50,5217,France,West,Online
+10209,SKU-210,Ergonomic Chair,Furniture,9,2025-09-24,185.00,5230,France,West,Retail
+10210,SKU-220,Monitor Stand,Furniture,2,2025-09-02,48.00,5243,France,West,Online
+10211,SKU-100,Wireless Mouse,Accessories,6,2025-09-17,18.50,5363,Netherlands,East,Online
+10212,SKU-110,Mechanical Keyboard,Accessories,7,2025-09-20,72.00,5376,Netherlands,East,Retail
+10213,SKU-120,USB-C Hub,Accessories,-1,2025-09-23,39.00,5304,Netherlands,East,Online
+10214,SKU-200,Desk Lamp,Home Office,9,2025-09-26,31.50,5317,Netherlands,East,Retail
+10215,SKU-210,Ergonomic Chair,Furniture,2,2025-09-04,185.00,5330,Netherlands,East,Online
+10216,SKU-220,Monitor Stand,Furniture,3,2025-09-07,48.00,5343,Netherlands,East,Retail
+10217,SKU-100,Wireless Mouse,Accessories,4,2025-10-02,18.50,5070,United Kingdom,North,Online
+10218,SKU-110,Mechanical Keyboard,Accessories,-1,2025-10-05,72.00,5083,United Kingdom,North,Retail
+10219,SKU-120,USB-C Hub,Accessories,6,2025-10-08,39.00,5011,United Kingdom,North,Online
+10220,SKU-200,Desk Lamp,Home Office,7,2025-10-11,31.50,5024,United Kingdom,North,Retail
+10221,SKU-210,Ergonomic Chair,Furniture,8,2025-10-14,185.00,5037,United Kingdom,North,Online
+10222,SKU-220,Monitor Stand,Furniture,9,2025-10-17,48.00,5050,United Kingdom,North,Retail
+10223,SKU-100,Wireless Mouse,Accessories,5,2025-10-07,18.50,5170,Germany,South,Retail
+10224,SKU-110,Mechanical Keyboard,Accessories,-1,2025-10-10,72.00,5183,Germany,South,Online
+10225,SKU-120,USB-C Hub,Accessories,7,2025-10-13,39.00,5111,Germany,South,Retail
+10226,SKU-200,Desk Lamp,Home Office,8,2025-10-16,31.50,5124,Germany,South,Online
+10227,SKU-210,Ergonomic Chair,Furniture,9,2025-10-19,185.00,5137,Germany,South,Retail
+10228,SKU-220,Monitor Stand,Furniture,2,2025-10-22,48.00,5150,Germany,South,Online
+10229,SKU-100,Wireless Mouse,Accessories,6,2025-10-12,18.50,5270,France,West,Online
+10230,SKU-110,Mechanical Keyboard,Accessories,-1,2025-10-15,72.00,5283,France,West,Retail
+10231,SKU-120,USB-C Hub,Accessories,8,2025-10-18,39.00,5211,France,West,Online
+10232,SKU-200,Desk Lamp,Home Office,9,2025-10-21,31.50,5224,France,West,Retail
+10233,SKU-210,Ergonomic Chair,Furniture,2,2025-10-24,185.00,5237,France,West,Online
+10234,SKU-220,Monitor Stand,Furniture,3,2025-10-02,48.00,5250,France,West,Retail
+10235,SKU-100,Wireless Mouse,Accessories,7,2025-10-17,18.50,5370,Netherlands,East,Retail
+10236,SKU-110,Mechanical Keyboard,Accessories,-1,2025-10-20,72.00,5383,Netherlands,East,Online
+10237,SKU-120,USB-C Hub,Accessories,9,2025-10-23,39.00,5311,Netherlands,East,Retail
+10238,SKU-200,Desk Lamp,Home Office,2,2025-10-26,31.50,5324,Netherlands,East,Online
+10239,SKU-210,Ergonomic Chair,Furniture,3,2025-10-04,185.00,5337,Netherlands,East,Retail
+10240,SKU-220,Monitor Stand,Furniture,4,2025-10-07,48.00,5350,Netherlands,East,Online
+10241,SKU-100,Wireless Mouse,Accessories,-1,2025-11-02,18.50,5077,United Kingdom,North,Retail
+10242,SKU-110,Mechanical Keyboard,Accessories,6,2025-11-05,72.00,5005,United Kingdom,North,Online
+10243,SKU-120,USB-C Hub,Accessories,7,2025-11-08,39.00,5018,United Kingdom,North,Retail
+10244,SKU-200,Desk Lamp,Home Office,8,2025-11-11,31.50,5031,United Kingdom,North,Online
+10245,SKU-210,Ergonomic Chair,Furniture,9,2025-11-14,185.00,5044,United Kingdom,North,Retail
+10246,SKU-220,Monitor Stand,Furniture,2,2025-11-17,48.00,5057,United Kingdom,North,Online
+10247,SKU-100,Wireless Mouse,Accessories,-1,2025-11-07,18.50,5177,Germany,South,Online
+10248,SKU-110,Mechanical Keyboard,Accessories,7,2025-11-10,72.00,5105,Germany,South,Retail
+10249,SKU-120,USB-C Hub,Accessories,8,2025-11-13,39.00,5118,Germany,South,Online
+10250,SKU-200,Desk Lamp,Home Office,9,2025-11-16,31.50,5131,Germany,South,Retail
+10251,SKU-210,Ergonomic Chair,Furniture,2,2025-11-19,185.00,5144,Germany,South,Online
+10252,SKU-220,Monitor Stand,Furniture,3,2025-11-22,48.00,5157,Germany,South,Retail
+10253,SKU-100,Wireless Mouse,Accessories,-1,2025-11-12,18.50,5277,France,West,Retail
+10254,SKU-110,Mechanical Keyboard,Accessories,8,2025-11-15,72.00,5205,France,West,Online
+10255,SKU-120,USB-C Hub,Accessories,9,2025-11-18,39.00,5218,France,West,Retail
+10256,SKU-200,Desk Lamp,Home Office,2,2025-11-21,31.50,5231,France,West,Online
+10257,SKU-210,Ergonomic Chair,Furniture,3,2025-11-24,185.00,5244,France,West,Retail
+10258,SKU-220,Monitor Stand,Furniture,4,2025-11-02,48.00,5257,France,West,Online
+10259,SKU-100,Wireless Mouse,Accessories,-1,2025-11-17,18.50,5377,Netherlands,East,Online
+10260,SKU-110,Mechanical Keyboard,Accessories,9,2025-11-20,72.00,5305,Netherlands,East,Retail
+10261,SKU-120,USB-C Hub,Accessories,2,2025-11-23,39.00,5318,Netherlands,East,Online
+10262,SKU-200,Desk Lamp,Home Office,3,2025-11-26,31.50,5331,Netherlands,East,Retail
+10263,SKU-210,Ergonomic Chair,Furniture,4,2025-11-04,185.00,5344,Netherlands,East,Online
+10264,SKU-220,Monitor Stand,Furniture,5,2025-11-07,48.00,5357,Netherlands,East,Retail
+10265,SKU-100,Wireless Mouse,Accessories,6,2025-12-02,18.50,5084,United Kingdom,North,Online
+10266,SKU-110,Mechanical Keyboard,Accessories,7,2025-12-05,72.00,5012,United Kingdom,North,Retail
+10267,SKU-120,USB-C Hub,Accessories,8,2025-12-08,39.00,5025,United Kingdom,North,Online
+10268,SKU-200,Desk Lamp,Home Office,9,2025-12-11,31.50,5038,United Kingdom,North,Retail
+10269,SKU-210,Ergonomic Chair,Furniture,2,2025-12-14,185.00,5051,United Kingdom,North,Online
+10270,SKU-220,Monitor Stand,Furniture,3,2025-12-17,48.00,5064,United Kingdom,North,Retail
+10271,SKU-100,Wireless Mouse,Accessories,7,2025-12-07,18.50,5184,Germany,South,Retail
+10272,SKU-110,Mechanical Keyboard,Accessories,8,2025-12-10,72.00,5112,Germany,South,Online
+10273,SKU-120,USB-C Hub,Accessories,9,2025-12-13,39.00,5125,Germany,South,Retail
+10274,SKU-200,Desk Lamp,Home Office,2,2025-12-16,31.50,5138,Germany,South,Online
+10275,SKU-210,Ergonomic Chair,Furniture,3,2025-12-19,185.00,5151,Germany,South,Retail
+10276,SKU-220,Monitor Stand,Furniture,4,2025-12-22,48.00,5164,Germany,South,Online
+10277,SKU-100,Wireless Mouse,Accessories,8,2025-12-12,18.50,5284,France,West,Online
+10278,SKU-110,Mechanical Keyboard,Accessories,9,2025-12-15,72.00,5212,France,West,Retail
+10279,SKU-120,USB-C Hub,Accessories,2,2025-12-18,39.00,5225,France,West,Online
+10280,SKU-200,Desk Lamp,Home Office,3,2025-12-21,31.50,5238,France,West,Retail
+10281,SKU-210,Ergonomic Chair,Furniture,4,2025-12-24,185.00,5251,France,West,Online
+10282,SKU-220,Monitor Stand,Furniture,5,2025-12-02,48.00,5264,France,West,Retail
+10283,SKU-100,Wireless Mouse,Accessories,9,2025-12-17,18.50,5384,Netherlands,East,Retail
+10284,SKU-110,Mechanical Keyboard,Accessories,2,2025-12-20,72.00,5312,Netherlands,East,Online
+10285,SKU-120,USB-C Hub,Accessories,3,2025-12-23,39.00,5325,Netherlands,East,Retail
+10286,SKU-200,Desk Lamp,Home Office,4,2025-12-26,31.50,5338,Netherlands,East,Online
+10287,SKU-210,Ergonomic Chair,Furniture,5,2025-12-04,185.00,5351,Netherlands,East,Retail
+10288,SKU-220,Monitor Stand,Furniture,6,2025-12-07,48.00,5364,Netherlands,East,Online

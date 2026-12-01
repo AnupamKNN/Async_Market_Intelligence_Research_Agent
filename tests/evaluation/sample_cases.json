@@ -1,0 +1,16 @@
+[
+  {
+    "case": {
+      "id": "citation-validity-demo",
+      "relevant_evidence_ids": ["FRED_UNRATE_2025", "GNEWS_001"],
+      "accepted_crag_statuses": ["sufficient", "context_only"],
+      "minimum_retrieval_f1": 0.8
+    },
+    "result": {
+      "retrieved_evidence_ids": ["FRED_UNRATE_2025", "GNEWS_001"],
+      "cited_evidence_ids": ["FRED_UNRATE_2025"],
+      "available_evidence_ids": ["FRED_UNRATE_2025", "GNEWS_001"],
+      "crag_status": "sufficient"
+    }
+  }
+]

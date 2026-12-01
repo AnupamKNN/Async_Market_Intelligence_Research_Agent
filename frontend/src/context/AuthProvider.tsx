@@ -77,6 +77,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setCsrfToken(response.csrf_token);
   }
 
+  async function updateProfile(payload: { display_name: string; email: string; avatar_data_url?: string | null }) {
+    const updated = await authApi.updateProfile(payload);
+    setUser(updated);
+  }
+
   async function logout() {
     await authApi.logout();
 
@@ -93,6 +98,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         authError,
         login,
         register,
+        updateProfile,
         logout,
       }}
     >

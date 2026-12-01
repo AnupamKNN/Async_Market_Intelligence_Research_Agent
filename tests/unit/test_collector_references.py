@@ -3,6 +3,7 @@ import pytest
 from market_intelligence.orchestration.collector import (
     _find_internal_source_for_reference,
     _normalize_and_validate_evidence_references,
+    _normalize_objective_evidence_ids,
 )
 from market_intelligence.schemas.collector import (
     CollectorFindings,
@@ -252,3 +253,38 @@ def test_ambiguous_internal_reference_is_rejected_by_validator():
             internal_data,
             [],
         )
+
+def test_internal_objective_discards_external_reference_labels():
+    assert _normalize_objective_evidence_ids(
+        ["monthly_data"],
+        [],
+    ) == []
+
+
+def test_objective_preserves_valid_external_evidence_ids():
+    result = _normalize_objective_evidence_ids(
+        ["gnews-001"],
+        [{"evidence_id": "gnews-001"}],
+    )
+
+    assert result == ["gnews-001"]
+
+
+def test_objective_rejects_external_ids_not_in_its_context():
+    with pytest.raises(
+        ValueError,
+        match="not supplied to this objective",
+    ):
+        _normalize_objective_evidence_ids(
+            ["gnews-999"],
+            [{"evidence_id": "gnews-001"}],
+        )
+
+
+def test_objective_deduplicates_valid_external_evidence_ids():
+    result = _normalize_objective_evidence_ids(
+        ["gnews-001", "gnews-001"],
+        [{"evidence_id": "gnews-001"}],
+    )
+
+    assert result == ["gnews-001"]

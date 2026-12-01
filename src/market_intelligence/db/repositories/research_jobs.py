@@ -736,6 +736,7 @@ async def get_research_job_execution_context(
         """
         SELECT
             user_id,
+            conversation_id,
             request_payload
         FROM research_jobs
         WHERE id = $1
@@ -756,6 +757,7 @@ async def get_research_job_execution_context(
 
     return {
         "user_id": row["user_id"],
+        "conversation_id": row["conversation_id"],
         "request_payload": request_payload,
     }
 

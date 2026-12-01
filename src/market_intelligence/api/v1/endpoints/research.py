@@ -41,6 +41,10 @@ from market_intelligence.services.conversation_titles import (
     build_conversation_title,
 )
 from market_intelligence.services.product_limits import resolve_product_limit
+from market_intelligence.services.provider_access import (
+    MissingUserProviderCredentialError,
+    require_personal_provider_key,
+)
 from market_intelligence.services.research_model_selection import (
     InvalidResearchModelError,
     ModelProviderUnavailableError,
@@ -50,6 +54,7 @@ from market_intelligence.services.research_queue import (
     event_stream_key,
     publish_job_event,
 )
+from market_intelligence.services.user_model_context import get_user_model_context
 
 router = APIRouter(prefix="/research", tags=["Research"])
 
@@ -116,12 +121,79 @@ async def submit_research(
                 detail="One or more reference images were not found.",
             )
 
-    # Validate an explicitly selected provider/model before creating
-    # the conversation or persisting the research job.
+    # Resolve the same safe default shown in the model selector. An account
+    # without a personal cloud key should fall back to Ollama when available,
+    # rather than inheriting a Groq/OpenAI provider from the server .env.
+    try:
+        user_model_context = await get_user_model_context(
+            request.app.state.settings,
+            pool,
+            user_id,
+        )
+    except Exception as exc:
+        logger.exception("Unable to resolve model configuration for user %s.", user_id)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "Unable to resolve an available model provider. "
+                "Check provider settings and try again."
+            ),
+        ) from exc
+
+    effective_provider = (
+        payload.model_provider or user_model_context.catalogue.default_provider
+    )
+    effective_model = payload.model_id or user_model_context.catalogue.default_model
+
+    if payload.model_provider is None:
+        default_provider_catalogue = next(
+            (
+                provider
+                for provider in user_model_context.catalogue.providers
+                if provider.provider == effective_provider
+            ),
+            None,
+        )
+        default_model_available = bool(
+            default_provider_catalogue
+            and default_provider_catalogue.configured
+            and default_provider_catalogue.available
+            and any(
+                model.model_id == effective_model
+                and model.available
+                and model.supports_research
+                for model in default_provider_catalogue.models
+            )
+        )
+        if not default_model_available:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=(
+                    "No research-capable model is currently available. "
+                    "Start Ollama or configure your own Groq/OpenAI API key in Settings."
+                ),
+            )
+
+    # Cloud providers require a credential saved by this signed-in user.
+    # Global server environment keys are deliberately not a substitute.
+    try:
+        require_personal_provider_key(
+            effective_provider,
+            user_model_context.configured_providers,
+        )
+    except MissingUserProviderCredentialError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
+
+    # Explicit selections are validated against the user's own credentials.
+    # An implicit default was just selected from the already-validated user
+    # catalogue, so no second provider discovery request is needed.
     if payload.model_provider is not None and payload.model_id is not None:
         try:
             await validate_research_model_selection(
-                request.app.state.settings,
+                user_model_context.settings,
                 payload.model_provider,
                 payload.model_id,
                 requires_vision=bool(payload.reference_image_ids),
@@ -141,6 +213,10 @@ async def submit_research(
         mode="json",
         exclude_none=True,
     )
+    # Pin the effective choice into the asynchronous payload. The worker must
+    # execute with the same provider/model shown in the Workspace selector.
+    job_payload["model_provider"] = effective_provider
+    job_payload["model_id"] = effective_model
     job_payload["product_limit"] = product_limit
 
     # The conversation ID is metadata for the API/database.

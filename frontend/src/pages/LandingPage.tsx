@@ -5,253 +5,211 @@ import {
   ArrowRight,
   ArrowUpRight,
   BarChart3,
-  BrainCircuit,
   Check,
   ChevronRight,
   Database,
+  FileBarChart,
   Globe2,
+  Image as ImageIcon,
   Layers3,
   Menu,
   MessageSquareText,
-  Network,
+  Palette,
+  Search,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
+  TrendingUp,
   Workflow,
   X,
+  Zap,
 } from "lucide-react";
 
 import "./LandingPage.css";
 
-const capabilities = [
-  {
-    icon: BrainCircuit,
-    number: "01",
-    title: "Agentic research",
-    description:
-      "Turn complex questions into coordinated research workflows that plan, retrieve, analyze and synthesize evidence.",
-    tag: "LANGGRAPH ORCHESTRATION",
-  },
-  {
-    icon: BarChart3,
-    number: "02",
-    title: "Retail intelligence",
-    description:
-      "Explore revenue patterns, product performance, customer behavior and changes across retail markets.",
-    tag: "BUSINESS ANALYTICS",
-  },
+const productFeatures = [
   {
     icon: MessageSquareText,
-    number: "03",
-    title: "Sentiment intelligence",
+    eyebrow: "NATURAL-LANGUAGE WORKFLOWS",
+    title: "Start with the question, not the chart.",
     description:
-      "Interpret customer feedback and discover the sentiment and themes behind unstructured text.",
-    tag: "NLP & SENTIMENT",
+      "Describe the business question or dashboard you have in mind. MarketLens AI turns the request into a structured workflow for analysis and visualization.",
+    bullets: ["Prompt-led research and analysis", "Generated KPI cards and visualizations", "A workspace that keeps the work together"],
+  },
+  {
+    icon: Database,
+    eyebrow: "DATASET-GROUNDED ANALYTICS",
+    title: "Work with the data that matters.",
+    description:
+      "Bring your own CSV or Excel data, or explore the retail analytics available in the workspace. Keep analysis tied to the selected dataset and its fields.",
+    bullets: ["CSV and XLSX uploads", "Trends, comparisons and segmentation", "Interactive charts with filters and drill-down"],
   },
   {
     icon: Globe2,
-    number: "04",
-    title: "Economic research",
+    eyebrow: "RESEARCH AND MARKET CONTEXT",
+    title: "Go beyond the numbers in one file.",
     description:
-      "Bring economic indicators and external market information into a broader research perspective.",
-    tag: "MARKET CONTEXT",
-  },
-  {
-    icon: ShieldCheck,
-    number: "05",
-    title: "Evidence-led analysis",
-    description:
-      "Keep quantitative findings grounded in data, validated calculations, source references and clear limitations.",
-    tag: "TRACEABLE FINDINGS",
-  },
-  {
-    icon: Network,
-    number: "06",
-    title: "Connected intelligence",
-    description:
-      "Bring internal analytics and external research together in one coordinated research experience.",
-    tag: "INTEGRATED WORKFLOWS",
+      "Combine dataset analysis with customer sentiment, economic context and external research to investigate the forces behind a result.",
+    bullets: ["Retail and customer-sentiment insights", "Economic indicators and market context", "Research findings with source references"],
   },
 ];
 
-const researchStages = [
+const workflowSteps = [
   {
     number: "01",
-    title: "Ask",
-    description:
-      "Describe the business question, market trend or research problem you want to investigate.",
-    icon: MessageSquareText,
+    title: "Bring your context",
+    description: "Choose a dataset, use available retail data or start with a market research question.",
+    icon: Database,
   },
   {
     number: "02",
-    title: "Coordinate",
-    description:
-      "The research workflow organizes retrieval, analysis and supporting evidence.",
-    icon: Workflow,
+    title: "Describe the outcome",
+    description: "Explain the analysis or dashboard you want in plain language. Add a reference image for visual direction.",
+    icon: MessageSquareText,
   },
   {
     number: "03",
-    title: "Validate",
-    description:
-      "Quantitative results are calculated against available data and checked for consistency.",
-    icon: ShieldCheck,
+    title: "Let the workflow work",
+    description: "The system coordinates the relevant research, data analysis and dashboard-building steps.",
+    icon: Workflow,
   },
   {
     number: "04",
-    title: "Understand",
-    description:
-      "Explore a structured report with findings, context and supporting information.",
-    icon: Sparkles,
+    title: "Explore and refine",
+    description: "Interact with charts, refine the result and save dashboards for your next session.",
+    icon: SlidersHorizontal,
   },
 ];
 
-const chartBars = [34, 48, 40, 59, 52, 72, 62, 86, 68, 93, 77, 100];
-
-const CURRENT_YEAR = new Date().getFullYear();
+const sampleBars = [36, 48, 43, 62, 54, 74, 65, 84, 69, 96, 78, 100];
 
 function Brand() {
   return (
-    <Link className="lp-brand" to="/" aria-label="ASYNC Market Intelligence home">
-      <span className="lp-brand-mark">
-        <Activity size={21} strokeWidth={2.1} />
+    <Link className="mlp-brand" to="/" aria-label="MarketLens AI home">
+      <span className="mlp-brand-mark" aria-hidden="true">
+        <Search size={19} strokeWidth={2.2} />
+        <TrendingUp className="mlp-brand-trend" size={10} strokeWidth={2.5} />
       </span>
-      <span className="lp-brand-copy">
-        <strong>ASYNC</strong>
+      <span className="mlp-brand-name">
+        <strong>MarketLens <i>AI</i></strong>
         <small>MARKET INTELLIGENCE</small>
       </span>
     </Link>
   );
 }
 
-function WorkspacePreview() {
+function DashboardPreview() {
   return (
-    <div className="lp-preview-wrap" aria-label="Illustrative product interface preview">
-      <div className="lp-preview-glow" />
+    <div className="mlp-preview-stage" aria-label="Illustrative preview of a generated MarketLens AI dashboard">
+      <div className="mlp-preview-aura" />
+      <div className="mlp-preview-orbit mlp-preview-orbit-one" />
+      <div className="mlp-preview-orbit mlp-preview-orbit-two" />
 
-      <div className="lp-preview-window">
-        <div className="lp-window-topbar">
-          <div className="lp-window-dots" aria-hidden="true">
-            <span />
-            <span />
-            <span />
-          </div>
-          <span className="lp-window-title">ASYNC / RESEARCH WORKSPACE</span>
-          <span className="lp-window-status">
-            <i />
-            LIVE VIEW
-          </span>
+      <div className="mlp-dashboard-window">
+        <div className="mlp-window-bar">
+          <div className="mlp-window-controls" aria-hidden="true"><i /><i /><i /></div>
+          <span className="mlp-window-brand"><span className="mlp-window-brand-mark"><Search size={10} /></span> MARKETLENS AI <b>/</b> WORKSPACE</span>
+          <span className="mlp-window-demo">SAMPLE WORKSPACE</span>
         </div>
 
-        <div className="lp-window-body">
-          <aside className="lp-window-sidebar" aria-hidden="true">
-            <div className="lp-window-logo">
-              <Activity size={17} />
-            </div>
-            <span className="active"><Layers3 size={15} /></span>
+        <div className="mlp-window-layout">
+          <aside className="mlp-window-rail" aria-hidden="true">
+            <span className="is-active"><Layers3 size={15} /></span>
             <span><BarChart3 size={15} /></span>
             <span><Globe2 size={15} /></span>
             <span><Database size={15} /></span>
+            <span className="mlp-rail-bottom"><SlidersHorizontal size={15} /></span>
           </aside>
 
-          <div className="lp-window-content">
-            <div className="lp-preview-heading">
+          <div className="mlp-window-main">
+            <div className="mlp-window-heading">
               <div>
-                <span className="lp-preview-overline">INTELLIGENCE OVERVIEW</span>
-                <h3>Research at a glance</h3>
+                <span className="mlp-window-kicker">GENERATED DASHBOARD <i /></span>
+                <h3>Retail performance</h3>
+                <p>Sales overview · Sample data</p>
               </div>
-              <span className="lp-preview-filter">Illustrative preview</span>
+              <span className="mlp-window-range">Last 12 months <ChevronRight size={11} /></span>
             </div>
 
-            <div className="lp-preview-metrics">
-              <div className="lp-preview-metric">
-                <span>Retail analytics</span>
-                <strong><BarChart3 size={16} /> Performance</strong>
-                <small>Revenue & products</small>
+            <div className="mlp-prompt-chip">
+              <span><Sparkles size={12} /></span>
+              <p>Show monthly sales trends, category mix and key changes.</p>
+              <small>Prompt</small>
+            </div>
+
+            <div className="mlp-kpi-grid">
+              <div className="mlp-kpi-card"><span>NET SALES</span><strong>₹24.8L</strong><small><TrendingUp size={10} /> 12.6% <i>vs prior period</i></small></div>
+              <div className="mlp-kpi-card"><span>ORDERS</span><strong>1,284</strong><small><TrendingUp size={10} /> 8.2% <i>vs prior period</i></small></div>
+              <div className="mlp-kpi-card"><span>AVG. ORDER</span><strong>₹1,932</strong><small className="mlp-kpi-neutral">Sample metric</small></div>
+            </div>
+
+            <div className="mlp-dashboard-lower">
+              <div className="mlp-sales-card">
+                <div className="mlp-card-heading"><span>Sales over time</span><small>Illustrative</small></div>
+                <div className="mlp-sales-chart">
+                  <div className="mlp-chart-guides"><i /><i /><i /><i /></div>
+                  <div className="mlp-sales-bars" aria-hidden="true">
+                    {sampleBars.map((height, index) => <i key={`${height}-${index}`} style={{ height: `${height}%` }} className={index === 9 ? "is-highlight" : ""} />)}
+                  </div>
+                </div>
+                <div className="mlp-sales-axis"><span>JAN</span><span>APR</span><span>JUL</span><span>OCT</span><span>DEC</span></div>
               </div>
-              <div className="lp-preview-metric">
-                <span>Customer signals</span>
-                <strong><MessageSquareText size={16} /> Sentiment</strong>
-                <small>Feedback & themes</small>
-              </div>
-              <div className="lp-preview-metric">
-                <span>Market context</span>
-                <strong><Globe2 size={16} /> Research</strong>
-                <small>External indicators</small>
+
+              <div className="mlp-mix-card">
+                <div className="mlp-card-heading"><span>Category mix</span><small>By sales</small></div>
+                <div className="mlp-donut-wrap"><div className="mlp-donut"><div><strong>4</strong><small>groups</small></div></div></div>
+                <div className="mlp-legend"><span><i className="mlp-legend-cyan" /> Electronics</span><span><i className="mlp-legend-violet" /> Lifestyle</span><span><i className="mlp-legend-amber" /> Home</span></div>
               </div>
             </div>
 
-            <div className="lp-preview-lower">
-              <div className="lp-chart-card">
-                <div className="lp-chart-heading">
-                  <div>
-                    <span>ANALYTICS PREVIEW</span>
-                    <strong>Trend exploration</strong>
-                  </div>
-                  <span className="lp-chart-menu">•••</span>
-                </div>
-
-                <div className="lp-chart">
-                  <div className="lp-chart-y-axis" aria-hidden="true">
-                    <span />
-                    <span />
-                    <span />
-                    <span />
-                  </div>
-                  <div className="lp-chart-bars" aria-hidden="true">
-                    {chartBars.map((height, index) => (
-                      <span
-                        className={index === 9 ? "highlight" : ""}
-                        key={`${height}-${index}`}
-                        style={{ height: `${height}%` }}
-                      />
-                    ))}
-                  </div>
-                </div>
-                <div className="lp-chart-labels">
-                  <span>PERIOD 01</span>
-                  <span>PERIOD 06</span>
-                  <span>PERIOD 12</span>
-                </div>
-              </div>
-
-              <div className="lp-agent-card">
-                <div className="lp-agent-card-heading">
-                  <span className="lp-agent-icon"><Sparkles size={15} /></span>
-                  <div>
-                    <strong>Research workflow</strong>
-                    <small>Coordinated execution</small>
-                  </div>
-                </div>
-
-                {["Planning", "Evidence retrieval", "Analysis", "Synthesis"].map(
-                  (stage, index) => (
-                    <div className="lp-agent-stage" key={stage}>
-                      <span className="lp-agent-check"><Check size={11} /></span>
-                      <span>{stage}</span>
-                      <small>0{index + 1}</small>
-                    </div>
-                  ),
-                )}
-              </div>
-            </div>
+            <div className="mlp-window-insight"><span><Sparkles size={12} /></span><p><b>Analysis note</b> Category contribution and monthly movement are ready to explore.</p><small>INSIGHT</small></div>
           </div>
         </div>
       </div>
 
-      <div className="lp-floating-note lp-floating-note-top">
-        <span className="lp-floating-icon"><ShieldCheck size={16} /></span>
-        <span>
-          <strong>Evidence-aware</strong>
-          <small>Findings grounded in data</small>
-        </span>
+      <div className="mlp-preview-float mlp-preview-float-style">
+        <span className="mlp-float-icon"><Palette size={15} /></span>
+        <span><b>Reference style applied</b><small>Palette · spacing · chart theme</small></span>
+        <span className="mlp-style-dots"><i /><i /><i /><i /></span>
+      </div>
+      <div className="mlp-preview-float mlp-preview-float-data">
+        <span className="mlp-float-check"><Check size={14} /></span>
+        <span><b>Grounded in your data</b><small>Interactive dashboard preview</small></span>
+      </div>
+    </div>
+  );
+}
+
+function ReferenceStylePreview() {
+  return (
+    <div className="mlp-style-visual" aria-label="Illustration of reference-image-guided dashboard styling">
+      <div className="mlp-style-reference-card">
+        <div className="mlp-style-ref-art">
+          <div className="mlp-ref-art-glow" />
+          <span className="mlp-ref-art-line mlp-ref-line-one" />
+          <span className="mlp-ref-art-line mlp-ref-line-two" />
+          <span className="mlp-ref-art-orb" />
+          <span className="mlp-ref-art-caption">VISUAL REFERENCE</span>
+        </div>
+        <div className="mlp-style-ref-info">
+          <div><ImageIcon size={14} /><span>Reference image</span></div>
+          <small>Guides the dashboard's visual design</small>
+          <div className="mlp-style-swatches"><i /><i /><i /><i /><i /></div>
+        </div>
       </div>
 
-      <div className="lp-floating-note lp-floating-note-bottom">
-        <span className="lp-floating-icon"><Workflow size={16} /></span>
-        <span>
-          <strong>Agentic workflows</strong>
-          <small>Research coordinated in one place</small>
-        </span>
+      <div className="mlp-style-connector"><span /><i /><span /></div>
+
+      <div className="mlp-style-output-card">
+        <div className="mlp-style-output-top"><span><span className="mlp-output-mark"><Activity size={10} /></span> YOUR DASHBOARD</span><small><Check size={10} /> THEME APPLIED</small></div>
+        <div className="mlp-style-output-metrics"><i /><i /><i /></div>
+        <div className="mlp-style-output-chart">
+          <div className="mlp-style-output-grid"><i /><i /><i /></div>
+          <div>{[38, 61, 47, 76, 58, 88, 66, 95].map((height, index) => <i key={index} style={{ height: `${height}%` }} />)}</div>
+        </div>
+        <div className="mlp-style-output-footer"><span>COLOUR SYSTEM</span><i /><i /><i /><i /></div>
       </div>
+      <div className="mlp-style-note"><Palette size={13} /><span>Design changes. Your data stays grounded.</span></div>
     </div>
   );
 }
@@ -264,338 +222,147 @@ export default function LandingPage() {
   }
 
   return (
-    <div className="lp-page">
-      <header className="lp-header">
-        <div className="lp-header-inner">
+    <div className="mlp-page" id="top">
+      <header className="mlp-header">
+        <div className="mlp-header-inner">
           <Brand />
-
-          <nav
-            className={`lp-nav ${mobileMenuOpen ? "is-open" : ""}`}
-            aria-label="Main navigation"
-          >
-            <a href="#platform" onClick={closeMobileMenu}>Platform</a>
+          <nav className={`mlp-nav ${mobileMenuOpen ? "is-open" : ""}`} aria-label="Main navigation">
+            <a href="#product" onClick={closeMobileMenu}>Product</a>
             <a href="#capabilities" onClick={closeMobileMenu}>Capabilities</a>
             <a href="#workflow" onClick={closeMobileMenu}>How it works</a>
-            <a href="#about" onClick={closeMobileMenu}>About</a>
-
-            <div className="lp-mobile-actions">
-              <Link to="/login" className="lp-mobile-login" onClick={closeMobileMenu}>
-                Log in
-              </Link>
-              <Link to="/signup" className="lp-button lp-button-primary" onClick={closeMobileMenu}>
-                Get started <ArrowUpRight size={16} />
-              </Link>
+            <a href="#visual-style" onClick={closeMobileMenu}>Visual styling</a>
+            <div className="mlp-mobile-actions">
+              <Link to="/login" className="mlp-mobile-login" onClick={closeMobileMenu}>Log in</Link>
+              <Link to="/signup" className="mlp-button mlp-button-primary" onClick={closeMobileMenu}>Create workspace <ArrowUpRight size={15} /></Link>
             </div>
           </nav>
-
-          <div className="lp-header-actions">
-            <Link to="/login" className="lp-login-link">Log in</Link>
-            <Link to="/signup" className="lp-button lp-button-primary">
-              Get started <ArrowUpRight size={16} />
-            </Link>
+          <div className="mlp-header-actions">
+            <Link to="/login" className="mlp-login-link">Log in</Link>
+            <Link to="/signup" className="mlp-button mlp-button-primary">Get started <ArrowUpRight size={15} /></Link>
           </div>
-
-          <button
-            type="button"
-            className="lp-menu-toggle"
-            aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
-            aria-expanded={mobileMenuOpen}
-            onClick={() => setMobileMenuOpen((open) => !open)}
-          >
-            {mobileMenuOpen ? <X size={21} /> : <Menu size={21} />}
+          <button type="button" className="mlp-menu-toggle" aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"} aria-expanded={mobileMenuOpen} onClick={() => setMobileMenuOpen((open) => !open)}>
+            {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
         </div>
       </header>
 
       <main>
-        <section className="lp-hero" id="platform">
-          <div className="lp-hero-backdrop" />
-          <div className="lp-hero-grid" />
-
-          <div className="lp-hero-inner">
-            <div className="lp-hero-copy">
-              <div className="lp-eyebrow">
-                <span className="lp-eyebrow-pulse" />
-                INTELLIGENCE FOR A COMPLEX MARKET
+        <section className="mlp-hero" id="product">
+          <div className="mlp-hero-grid" />
+          <div className="mlp-hero-glow mlp-hero-glow-one" />
+          <div className="mlp-hero-glow mlp-hero-glow-two" />
+          <div className="mlp-hero-inner">
+            <div className="mlp-hero-copy">
+              <div className="mlp-eyebrow"><span className="mlp-eyebrow-dot" /> MARKET INTELLIGENCE & ANALYTICS COPILOT</div>
+              <h1>Turn market questions into <span>decisions you can see.</span></h1>
+              <p className="mlp-hero-description">Bring your datasets, customer signals and external research into one AI-powered workspace. Ask in natural language, uncover the story in your data and generate interactive dashboards built around the way you work.</p>
+              <div className="mlp-hero-actions">
+                <Link to="/signup" className="mlp-button mlp-button-primary mlp-button-large">Build your first dashboard <ArrowUpRight size={17} /></Link>
+                <a href="#capabilities" className="mlp-button mlp-button-quiet mlp-button-large">Explore the platform <ArrowRight size={16} /></a>
               </div>
-
-              <h1>
-                See the market.
-                <br />
-                Understand the <span>signals.</span>
-              </h1>
-
-              <p className="lp-hero-description">
-                Bring business data, market research and intelligent analytics
-                together. Ask better questions, investigate the signals and
-                turn information into meaningful insight.
-              </p>
-
-              <div className="lp-hero-actions">
-                <Link to="/signup" className="lp-button lp-button-primary lp-button-large">
-                  Explore your workspace <ArrowUpRight size={18} />
-                </Link>
-                <a href="#capabilities" className="lp-text-link">
-                  Discover the platform <ArrowRight size={17} />
-                </a>
-              </div>
-
-              <div className="lp-hero-assurances">
-                <span><ShieldCheck size={15} /> Evidence-aware</span>
-                <span><Database size={15} /> Data-grounded</span>
-                <span><Workflow size={15} /> Agentic research</span>
-              </div>
+              <div className="mlp-hero-points"><span><Check size={14} /> Work with your data</span><span><Check size={14} /> Generate with prompts</span><span><Check size={14} /> Style with references</span></div>
+              <div className="mlp-hero-caption"><span className="mlp-caption-rule" /> RESEARCH. ANALYZE. VISUALIZE. DECIDE.</div>
             </div>
-
-            <div className="lp-hero-product">
-              <WorkspacePreview />
-            </div>
+            <div className="mlp-hero-product"><DashboardPreview /></div>
           </div>
+          <div className="mlp-hero-bottom"><span>ONE WORKSPACE</span><i /><span>CONNECTED RESEARCH</span><i /><span>INTERACTIVE ANALYTICS</span><i /><span>GENERATED DASHBOARDS</span></div>
+        </section>
 
-          <div className="lp-hero-bottom">
-            <span>RESEARCH</span>
-            <i />
-            <span>ANALYTICS</span>
-            <i />
-            <span>INTELLIGENCE</span>
-            <i />
-            <span>DECISION SUPPORT</span>
+        <section className="mlp-proof-strip" aria-label="Platform capabilities">
+          <div className="mlp-proof-inner">
+            <div><span className="mlp-proof-icon"><MessageSquareText size={17} /></span><span><b>Ask naturally</b><small>Describe what you need</small></span></div>
+            <div><span className="mlp-proof-icon"><Database size={17} /></span><span><b>Analyze your data</b><small>Keep insights grounded</small></span></div>
+            <div><span className="mlp-proof-icon"><BarChart3 size={17} /></span><span><b>Build dashboards</b><small>Explore every visual</small></span></div>
+            <div><span className="mlp-proof-icon"><Palette size={17} /></span><span><b>Make it yours</b><small>Guide the visual style</small></span></div>
           </div>
         </section>
 
-        <section className="lp-intro-strip" aria-label="Platform positioning">
-          <div className="lp-intro-strip-inner">
-            <div>
-              <span className="lp-strip-kicker">ONE CONNECTED PLATFORM</span>
-              <strong>From scattered information to structured understanding.</strong>
-            </div>
-            <p>
-              An integrated environment for research, quantitative analysis
-              and market intelligence.
-            </p>
+        <section className="mlp-section mlp-capabilities" id="capabilities">
+          <div className="mlp-section-heading">
+            <div><span className="mlp-section-eyebrow">ONE CONNECTED WORKSPACE</span><h2>Everything behind a better business decision. <span>In one place.</span></h2></div>
+            <p>Move from scattered information to a clearer view of what is happening, why it matters and where to look next.</p>
           </div>
-        </section>
-
-        <section className="lp-capabilities lp-section" id="capabilities">
-          <div className="lp-section-heading">
-            <div>
-              <span className="lp-eyebrow lp-eyebrow-dark">THE PLATFORM</span>
-              <h2>
-                More context.
-                <br />
-                <span>More meaningful insight.</span>
-              </h2>
-            </div>
-            <p>
-              Explore business performance, customer signals and market
-              context through research workflows designed to connect the
-              pieces that matter.
-            </p>
-          </div>
-
-          <div className="lp-capability-grid">
-            {capabilities.map((capability) => {
-              const Icon = capability.icon;
-
+          <div className="mlp-feature-list">
+            {productFeatures.map((feature, index) => {
+              const Icon = feature.icon;
               return (
-                <article className="lp-capability-card" key={capability.number}>
-                  <div className="lp-capability-card-top">
-                    <span className="lp-capability-icon"><Icon size={21} /></span>
-                    <span className="lp-capability-number">{capability.number}</span>
-                  </div>
-
-                  <h3>{capability.title}</h3>
-                  <p>{capability.description}</p>
-
-                  <div className="lp-capability-card-footer">
-                    <span>{capability.tag}</span>
-                    <ChevronRight size={16} />
-                  </div>
+                <article className="mlp-feature-card" key={feature.eyebrow}>
+                  <div className="mlp-feature-card-top"><span className="mlp-feature-icon"><Icon size={20} /></span><span>0{index + 1}</span></div>
+                  <span className="mlp-feature-eyebrow">{feature.eyebrow}</span>
+                  <h3>{feature.title}</h3>
+                  <p>{feature.description}</p>
+                  <ul>{feature.bullets.map((bullet) => <li key={bullet}><Check size={13} />{bullet}</li>)}</ul>
                 </article>
               );
             })}
           </div>
         </section>
 
-        <section className="lp-feature-story">
-          <div className="lp-feature-story-inner">
-            <div className="lp-feature-story-image">
-              <img
-                src="/images/retail-behavior.jpg"
-                alt="Retail environment representing customer and market activity"
-                loading="lazy"
-              />
-              <div className="lp-image-label">
-                <span><Activity size={15} /></span>
-                CONNECT THE SIGNALS
+        <section className="mlp-style-section" id="visual-style">
+          <div className="mlp-style-inner">
+            <div className="mlp-style-copy">
+              <span className="mlp-section-eyebrow mlp-eyebrow-light">A DASHBOARD THAT LOOKS LIKE YOUR IDEA</span>
+              <h2>Bring a reference. <span>Make the dashboard yours.</span></h2>
+              <p>Upload an image that captures the visual direction you like. MarketLens AI can use it to guide the dashboard's palette, typography, spacing, surfaces and chart styling.</p>
+              <div className="mlp-style-points">
+                <div><span><Check size={14} /></span><p><b>Capture the visual language</b><small>Use a dashboard, report or design image as inspiration.</small></p></div>
+                <div><span><Check size={14} /></span><p><b>Apply a coherent theme</b><small>Carry the chosen look across cards, charts and layout.</small></p></div>
+                <div><span><ShieldCheck size={14} /></span><p><b>Keep analysis independent</b><small>The reference guides presentation—not your data or calculations.</small></p></div>
               </div>
+              <Link to="/signup" className="mlp-link-light">Create a dashboard <ArrowUpRight size={16} /></Link>
             </div>
-
-            <div className="lp-feature-story-copy">
-              <span className="lp-eyebrow">BEYOND INDIVIDUAL DATA POINTS</span>
-              <h2>
-                The bigger picture
-                <br />
-                <span>is in the connections.</span>
-              </h2>
-              <p>
-                Business performance does not exist in isolation. Product
-                movements, customer feedback and changing market conditions
-                can each add context to the same question.
-              </p>
-
-              <div className="lp-story-points">
-                <div>
-                  <span><Check size={14} /></span>
-                  <p><strong>Connect information</strong> across internal data and external research.</p>
-                </div>
-                <div>
-                  <span><Check size={14} /></span>
-                  <p><strong>Investigate patterns</strong> with analytics and coordinated workflows.</p>
-                </div>
-                <div>
-                  <span><Check size={14} /></span>
-                  <p><strong>Understand the evidence</strong> behind the findings and limitations.</p>
-                </div>
-              </div>
-
-              <Link to="/signup" className="lp-inline-link">
-                Start exploring <ArrowUpRight size={17} />
-              </Link>
-            </div>
+            <ReferenceStylePreview />
           </div>
         </section>
 
-        <section className="lp-workflow lp-section" id="workflow">
-          <div className="lp-section-heading lp-workflow-heading">
-            <div>
-              <span className="lp-eyebrow lp-eyebrow-dark">A COORDINATED PROCESS</span>
-              <h2>
-                One question.
-                <br />
-                <span>A complete research journey.</span>
-              </h2>
-            </div>
-            <p>
-              Follow the journey from the initial question to a structured
-              report, with visibility into the work taking place along the way.
-            </p>
+        <section className="mlp-section mlp-workflow-section" id="workflow">
+          <div className="mlp-section-heading mlp-workflow-heading">
+            <div><span className="mlp-section-eyebrow">FROM QUESTION TO EXPLORATION</span><h2>A clear path from <span>prompt to insight.</span></h2></div>
+            <p>You stay in control of the question and the data. The workflow coordinates the steps between them.</p>
           </div>
-
-          <div className="lp-workflow-grid">
-            {researchStages.map((stage) => {
-              const Icon = stage.icon;
-
-              return (
-                <article className="lp-workflow-step" key={stage.number}>
-                  <div className="lp-workflow-step-top">
-                    <span>{stage.number}</span>
-                    <Icon size={21} />
-                  </div>
-                  <h3>{stage.title}</h3>
-                  <p>{stage.description}</p>
-                </article>
-              );
+          <div className="mlp-workflow-grid">
+            {workflowSteps.map((step) => {
+              const Icon = step.icon;
+              return <article className="mlp-workflow-step" key={step.number}><div className="mlp-workflow-step-head"><span>{step.number}</span><Icon size={19} /></div><h3>{step.title}</h3><p>{step.description}</p></article>;
             })}
           </div>
-
-          <div className="lp-workflow-caption">
-            <span className="lp-caption-line" />
-            <span>RESEARCH WITH VISIBILITY. ANALYSIS WITH CONTEXT.</span>
-            <span className="lp-caption-line" />
-          </div>
+          <div className="mlp-workflow-note"><Zap size={15} /><span>Use natural language to refine the result as your questions evolve.</span></div>
         </section>
 
-        <section className="lp-evidence">
-          <div className="lp-evidence-inner">
-            <div className="lp-evidence-copy">
-              <span className="lp-eyebrow">BUILT AROUND TRUST</span>
-              <h2>
-                Intelligent research.
-                <br />
-                <span>Grounded conclusions.</span>
-              </h2>
-              <p>
-                AI can help coordinate research and interpret information.
-                Quantitative findings still need to be calculated, validated
-                and presented with their context.
-              </p>
-              <Link to="/signup" className="lp-button lp-button-light">
-                Explore ASYNC <ArrowUpRight size={17} />
-              </Link>
+        <section className="mlp-research-section">
+          <div className="mlp-research-inner">
+            <div className="mlp-research-art" aria-hidden="true">
+              <div className="mlp-research-orbit mlp-research-orbit-a" /><div className="mlp-research-orbit mlp-research-orbit-b" />
+              <div className="mlp-research-core"><Search size={27} /><b>MarketLens</b><small>RESEARCH COPILOT</small></div>
+              <span className="mlp-research-node mlp-research-node-a"><Database size={17} /></span><span className="mlp-research-node mlp-research-node-b"><Globe2 size={17} /></span><span className="mlp-research-node mlp-research-node-c"><MessageSquareText size={17} /></span><span className="mlp-research-node mlp-research-node-d"><BarChart3 size={17} /></span>
             </div>
-
-            <div className="lp-evidence-visual">
-              <div className="lp-evidence-orbit lp-orbit-one" />
-              <div className="lp-evidence-orbit lp-orbit-two" />
-              <div className="lp-evidence-core">
-                <ShieldCheck size={34} />
-                <span>Evidence</span>
-                <small>BEFORE CONCLUSIONS</small>
-              </div>
-              <span className="lp-evidence-node lp-node-one"><Database size={17} /></span>
-              <span className="lp-evidence-node lp-node-two"><Workflow size={17} /></span>
-              <span className="lp-evidence-node lp-node-three"><BarChart3 size={17} /></span>
+            <div className="mlp-research-copy">
+              <span className="mlp-section-eyebrow mlp-eyebrow-light">ANALYSIS WITH CONTEXT</span>
+              <h2>Not just another chatbot. <span>A workspace for the work behind the answer.</span></h2>
+              <p>MarketLens AI brings quantitative analysis and research into the same journey—so you can investigate a business question from multiple angles without losing sight of the evidence.</p>
+              <div className="mlp-research-tags"><span><FileBarChart size={14} /> Structured reports</span><span><Globe2 size={14} /> External sources</span><span><ShieldCheck size={14} /> Grounded analysis</span></div>
+              <Link to="/signup" className="mlp-link-light">Explore MarketLens AI <ArrowUpRight size={16} /></Link>
             </div>
           </div>
         </section>
 
-        <section className="lp-about lp-section" id="about">
-          <div className="lp-about-top">
-            <div>
-              <span className="lp-eyebrow lp-eyebrow-dark">ASYNC MARKET INTELLIGENCE</span>
-              <h2>
-                Make the next
-                <br />
-                question count.
-              </h2>
-            </div>
-            <div className="lp-about-copy">
-              <p>
-                A research and analytics environment for people who want to
-                go beyond surface-level answers and understand what the data
-                and evidence are really saying.
-              </p>
-              <Link to="/signup" className="lp-button lp-button-primary lp-button-large">
-                Get started <ArrowUpRight size={18} />
-              </Link>
-            </div>
+        <section className="mlp-section mlp-control-section">
+          <div className="mlp-control-card">
+            <div className="mlp-control-icon"><ShieldCheck size={22} /></div>
+            <div className="mlp-control-copy"><span className="mlp-section-eyebrow">YOUR WORKSPACE, YOUR MODEL CHOICE</span><h2>Bring your AI provider. <span>Choose how you work.</span></h2><p>Configure supported OpenAI and Groq providers with your own credentials, or connect a local Ollama model from your settings.</p></div>
+            <Link to="/signup" className="mlp-button mlp-button-primary">Get started <ArrowUpRight size={16} /></Link>
           </div>
+        </section>
 
-          <div className="lp-about-image-grid">
-            <div className="lp-about-image lp-about-image-wide">
-              <img
-                src="/images/market-analytics.jpg"
-                alt="Business analytics and market research"
-                loading="lazy"
-              />
-              <span>BUSINESS ANALYTICS</span>
-            </div>
-            <div className="lp-about-image">
-              <img
-                src="/images/warehouse-operations.jpg"
-                alt="Warehouse and operations environment"
-                loading="lazy"
-              />
-              <span>OPERATIONAL CONTEXT</span>
-            </div>
-          </div>
+        <section className="mlp-final-cta">
+          <div className="mlp-final-cta-glow" />
+          <div className="mlp-final-cta-inner"><span className="mlp-section-eyebrow mlp-eyebrow-light">MAKE YOUR NEXT QUESTION COUNT</span><h2>See what your data <span>is trying to tell you.</span></h2><p>Bring your question, your dataset and your visual direction. Start building a clearer picture with MarketLens AI.</p><Link to="/signup" className="mlp-button mlp-button-primary mlp-button-large">Create your workspace <ArrowUpRight size={17} /></Link><small>No fabricated customer claims. Just a workspace ready for your analysis.</small></div>
         </section>
       </main>
 
-      <footer className="lp-footer">
-        <div className="lp-footer-main">
-          <Brand />
-          <p>Research. Analyze. Understand.</p>
-          <Link to="/login" className="lp-footer-login">
-            Sign in to your workspace <ArrowUpRight size={15} />
-          </Link>
-        </div>
-        <div className="lp-footer-bottom">
-          <span>© {CURRENT_YEAR} ASYNC Market Intelligence</span>
-          <span>Intelligence for a complex market.</span>
-          <a href="#top">Back to top ↑</a>
-        </div>
+      <footer className="mlp-footer">
+        <div className="mlp-footer-main"><Brand /><p>Research. Analyze. Visualize. Decide.</p><Link to="/login" className="mlp-footer-login">Sign in to your workspace <ArrowUpRight size={14} /></Link></div>
+        <div className="mlp-footer-bottom"><span>© {new Date().getFullYear()} MarketLens AI</span><span>Market Intelligence & Analytics Copilot</span><a href="#top">Back to top ↑</a></div>
       </footer>
     </div>
   );

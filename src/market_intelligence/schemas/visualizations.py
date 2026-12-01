@@ -31,6 +31,15 @@ class ChartSeries(BaseModel):
     data: list[ChartDataPoint]
 
 
+class ResearchChartSource(BaseModel):
+    """Provenance for the data used to build a research chart."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["uploaded_dataset", "internal_analytics"]
+    dataset_id: str | None = None
+
+
 class ResearchChart(BaseModel):
     """Validated chart specification."""
 
@@ -46,6 +55,7 @@ class ResearchChart(BaseModel):
     y_axis_title: str
 
     series: list[ChartSeries]
+    source: ResearchChartSource | None = None
 
 
 class ResearchVisualizations(BaseModel):

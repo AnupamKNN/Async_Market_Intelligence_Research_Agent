@@ -450,14 +450,14 @@ async def test_internal_research_graph_execution():
     assert result["quantitative_analysis"]["reconciliation_difference"] == "0.00"
 
     # Final report.
-    assert result["synthesis_mode"] == "deterministic"
+    assert result["synthesis_mode"] == "human_readable_deterministic"
     assert "Product A" in result["report"]
     assert "900.00" in result["report"]
     assert result["errors"] == []
 
     assert result["internal_data"]["monthly_sales_analysis"]["monthly_trend"]
-    assert "Monthly sales trends" in result["report"]
-    assert "Seasonal sales patterns" in result["report"]
+    assert "How sales moved over time" in result["report"]
+    assert "When sales tend to be strongest" in result["report"]
     assert "10.00%" in result["report"]
 
 
@@ -737,8 +737,56 @@ async def test_uploaded_dataset_analytics_graph_execution(
     assert "uploaded_dataset_analytics_plan" in result
     assert result["errors"] == []
 
-    assert "Uploaded dataset analytics" in result["report"]
+    assert "Your uploaded dataset" in result["report"]
     assert "Private Sales Dataset" in result["report"]
-    assert "Source records scanned: 3" in result["report"]
-    assert "Records matching filters: 3" in result["report"]
+    assert "3 source rows" in result["report"]
+    assert "matched **3 rows**" in result["report"]
     assert "| North \\| West | 15.75 |" in result["report"]
+    # The built-in Online Retail database is not the user's uploaded file.
+    assert "1,044,848 records" not in result["report"]
+    assert "53,628 invoices" not in result["report"]
+
+
+async def test_dashboard_mode_bypasses_collector_and_analyst(monkeypatch):
+    """Dashboard generation uses analytics and visualizations, not a research report."""
+
+    async def fake_supervisor(state):
+        decision = SupervisorPlan(
+            sources=["internal"],
+            analysis_objectives=["Build a dashboard from the available retail metrics."],
+            rationale="Dashboard generation uses internal dataset analytics.",
+        ).model_dump(mode="json")
+        return {
+            "retrieval_mode": "internal_only",
+            "include_internal": True,
+            "include_external": False,
+            "include_news": False,
+            "planned_fred_series": [],
+            "planned_news_query": None,
+            "supervisor_decision": decision,
+        }
+
+    async def fail_if_called(state):
+        raise AssertionError("Research-only agent must not run for dashboard tasks.")
+
+    monkeypatch.setattr(graph_module, "create_supervisor_node", lambda settings: fake_supervisor)
+    monkeypatch.setattr(graph_module, "create_collector_node", lambda settings: fail_if_called)
+    monkeypatch.setattr(graph_module, "create_analyst_node", lambda settings: fail_if_called)
+
+    tools, calls_started = build_mock_tools()
+    graph = build_research_graph(tools, settings=Settings())
+
+    result = await graph.ainvoke(
+        {
+            "question": "Use this image as a reference and generate a dashboard.",
+            "task_mode": "dashboard",
+            "product_limit": 5,
+        }
+    )
+
+    assert result["retrieval_mode"] == "internal_only"
+    assert result["quantitative_analysis"]["status"] == "validated"
+    assert calls_started == {"sales", "products", "monthly"}
+    assert "collector_findings" not in result
+    assert "analyst_findings" not in result
+    assert "report" not in result

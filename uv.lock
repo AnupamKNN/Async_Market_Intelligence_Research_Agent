@@ -1647,21 +1647,20 @@ data = [
     { name = "pandas" },
     { name = "ucimlrepo" },
 ]
+research-notebooks = [
+    { name = "ipykernel" },
+    { name = "matplotlib" },
+    { name = "notebook" },
+    { name = "optuna" },
+]
 deep-learning = [
     { name = "torch", version = "2.14.1", source = { registry = "https://pypi.org/simple" }, marker = "sys_platform != 'linux'" },
     { name = "torch", version = "2.14.1+cu132", source = { registry = "https://download.pytorch.org/whl/cu132" }, marker = "sys_platform == 'linux'" },
 ]
 dev = [
-    { name = "ipykernel" },
-    { name = "matplotlib" },
-    { name = "notebook" },
-    { name = "optuna" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
     { name = "ruff" },
-]
-mcp = [
-    { name = "fastmcp" },
 ]
 ml = [
     { name = "scikit-learn" },
@@ -1703,16 +1702,17 @@ deep-learning = [
     { name = "torch", marker = "sys_platform == 'linux'", specifier = ">=2.14.1,<2.15", index = "https://download.pytorch.org/whl/cu132" },
 ]
 dev = [
-    { name = "ipykernel", specifier = ">=7.4.0" },
-    { name = "matplotlib", specifier = ">=3.11.2" },
-    { name = "notebook", specifier = ">=7.6.4" },
-    { name = "optuna", specifier = ">=5.0.0" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-asyncio", specifier = ">=1.4.1.post1" },
     { name = "ruff", specifier = ">=0.17.3" },
 ]
-mcp = [{ name = "fastmcp", specifier = ">=4.1.6" }]
 ml = [{ name = "scikit-learn", specifier = ">=1.9.1" }]
+research-notebooks = [
+    { name = "ipykernel", specifier = ">=7.4.0" },
+    { name = "matplotlib", specifier = ">=3.11.2" },
+    { name = "notebook", specifier = ">=7.6.4" },
+    { name = "optuna", specifier = ">=5.0.0" },
+]
 
 [[package]]
 name = "markupsafe"

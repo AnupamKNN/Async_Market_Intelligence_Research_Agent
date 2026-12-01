@@ -146,7 +146,7 @@ export default function DatasetsPage() {
 
         <div className="datasets-header-brand">
           <Database size={18} />
-          <span>ASYNC</span>
+          <span>MarketLens AI</span>
         </div>
       </header>
 
@@ -157,7 +157,7 @@ export default function DatasetsPage() {
             DATA MANAGEMENT
           </div>
 
-          <h1>Bring your data into ASYNC.</h1>
+          <h1>Bring your data into MarketLens AI.</h1>
 
           <p>
             Upload your datasets and let the platform inspect their structure,
@@ -409,7 +409,7 @@ export default function DatasetsPage() {
         )}
 
         <footer className="datasets-page-footer">
-          <span>ASYNC MARKET INTELLIGENCE</span>
+          <span>MARKETLENS AI</span>
           <span>Private dataset storage</span>
         </footer>
       </div>

@@ -2,11 +2,34 @@
 
 from __future__ import annotations
 
+import asyncio
+import inspect
 import json
+import logging
 from collections.abc import Mapping
 from typing import Any
 
 from pydantic import BaseModel
+
+from market_intelligence.services.llm_gateway import build_llm_run_config
+
+logger = logging.getLogger(__name__)
+
+
+def _is_retryable_llm_error(error: BaseException) -> bool:
+    """Retry transient provider/network failures, not invalid prompts or schemas."""
+
+    status_code = getattr(error, "status_code", None)
+    if status_code in {408, 429} or (
+        isinstance(status_code, int) and 500 <= status_code <= 599
+    ):
+        return True
+
+    error_name = type(error).__name__.casefold()
+    return any(
+        marker in error_name
+        for marker in ("timeout", "connection", "network", "temporarilyunavailable")
+    ) or isinstance(error, (TimeoutError, ConnectionError, OSError))
 
 
 class StructuredOutputError(ValueError):
@@ -150,6 +173,8 @@ async def invoke_structured_output(
     method: str = "function_calling",
     strict: bool = False,
     ollama_method: str = "json_schema",
+    log_response_metadata: bool = False,
+    max_retries: int = 0,
 ) -> dict[str, Any]:
     """Invoke a provider adapter and return a plain dictionary.
 
@@ -181,5 +206,79 @@ async def invoke_structured_output(
             include_raw=True,
         )
 
-    response = await request_model.ainvoke(messages)
+    if max_retries < 0 or max_retries > 5:
+        raise ValueError("max_retries must be between 0 and 5.")
+
+    invocation_config = build_llm_run_config(
+        provider,
+        getattr(model, "model_name", None) or getattr(model, "model", None),
+    )
+
+    async def invoke_once() -> Any:
+        try:
+            parameters = inspect.signature(request_model.ainvoke).parameters.values()
+            supports_config = any(
+                parameter.name == "config"
+                or parameter.kind is inspect.Parameter.VAR_KEYWORD
+                for parameter in parameters
+            )
+        except (TypeError, ValueError):
+            supports_config = True
+
+        if supports_config:
+            return await request_model.ainvoke(messages, config=invocation_config)
+        return await request_model.ainvoke(messages)
+
+    # Retry here rather than relying on SDK-specific or Runnable wrappers.
+    # This keeps status-code-aware policy identical for Ollama, Groq and OpenAI,
+    # and also works with lightweight Runnable adapters implementing only
+    # ``ainvoke``. Provider SDK retries should remain disabled to avoid stacking.
+    for attempt in range(max_retries + 1):
+        try:
+            response = await invoke_once()
+            break
+        except Exception as exc:
+            if attempt >= max_retries or not _is_retryable_llm_error(exc):
+                raise
+            delay_seconds = min(0.15 * (2**attempt), 1.5)
+            logger.warning(
+                "Retrying structured LLM request after transient failure "
+                "(provider=%s attempt=%s/%s error_type=%s delay=%.2fs).",
+                provider,
+                attempt + 1,
+                max_retries,
+                type(exc).__name__,
+                delay_seconds,
+            )
+            await asyncio.sleep(delay_seconds)
+
+    if log_response_metadata:
+        raw_response = (
+            response.get("raw")
+            if isinstance(response, Mapping) and response.get("raw") is not None
+            else response
+        )
+
+        response_metadata = (
+            getattr(raw_response, "response_metadata", {}) or {}
+        )
+        usage_metadata = (
+            getattr(raw_response, "usage_metadata", {}) or {}
+        )
+
+        finish_reason = (
+            response_metadata.get("finish_reason")
+            or response_metadata.get("done_reason")
+            or "unknown"
+        )
+
+        logger.info(
+            "[STRUCTURED OUTPUT] provider=%s model=%s "
+            "finish_reason=%s usage=%s",
+            provider,
+            response_metadata.get("model_name", "unknown"),
+            finish_reason,
+            usage_metadata or response_metadata.get("token_usage", {}),
+        )
+
     return normalize_structured_response(response, provider)

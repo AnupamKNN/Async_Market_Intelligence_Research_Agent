@@ -534,3 +534,32 @@
     flex-direction: column;
   }
 }
+
+/* MARKETLENS_BLUE_THEME_DATASETS_V1 */
+.datasets-page { background: radial-gradient(ellipse at 72% 0%, var(--accent-glow), transparent 48%), var(--bg-primary); color: var(--text-primary); }
+.datasets-header-brand svg,
+.datasets-back-link:hover,
+.datasets-eyebrow { color: var(--accent); }
+.datasets-upload-card,
+.datasets-result { color: var(--text-primary); border-color: var(--border); background: color-mix(in srgb, var(--bg-card) 94%, transparent); box-shadow: var(--shadow); }
+.datasets-heading-icon,
+.datasets-success-icon,
+.datasets-upload-icon { color: var(--accent); border-color: var(--border); background: var(--surface-secondary); }
+.datasets-dropzone { color: var(--text-primary); border-color: color-mix(in srgb, var(--accent) 48%, var(--border)); background: color-mix(in srgb, var(--accent) 5%, var(--bg-card)); }
+.datasets-dropzone:hover,
+.datasets-dropzone.is-dragging { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 11%, var(--bg-card)); }
+.datasets-dropzone strong { color: var(--text-primary); }
+.datasets-dropzone > span,
+.datasets-card-heading p,
+.datasets-result-heading p { color: var(--text-muted); }
+.datasets-dropzone .datasets-browse-text,
+.datasets-type-badge { color: var(--accent); }
+.datasets-supported-formats span,
+.datasets-type-badge { border-color: var(--border); background: var(--surface-secondary); }
+.datasets-table-wrapper { border-color: var(--border); }
+.datasets-schema-table th,
+.datasets-schema-table td { border-bottom-color: var(--border); }
+.datasets-schema-table th { color: var(--text-secondary); background: var(--surface-secondary); }
+.datasets-schema-table td,
+.datasets-schema-table td:first-child { color: var(--text-primary); }
+.datasets-schema-table td small { color: var(--text-muted); }

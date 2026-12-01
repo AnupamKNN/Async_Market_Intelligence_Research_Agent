@@ -2,6 +2,7 @@ import { API_BASE_URL, apiRequest } from "./api";
 
 export interface ResearchRequest {
   question: string;
+  task_mode?: "research" | "dashboard";
   conversation_id?: string;
   dataset_id?: string | null;
   reference_image_ids?: string[];
@@ -22,18 +23,6 @@ export interface ResearchJobAccepted {
   status: "queued";
   status_url: string;
   events_url: string;
-}
-
-export interface ResearchJobCancellationResponse {
-  job_id: string;
-  status: "queued" | "running" | "completed" | "failed" | "cancelled";
-  cancellation_requested: boolean;
-}
-
-export interface ResearchJobCancellationResponse {
-  job_id: string;
-  status: "queued" | "running" | "completed" | "failed" | "cancelled";
-  cancellation_requested: boolean;
 }
 
 export interface ChartDataPoint {
@@ -59,6 +48,10 @@ export interface ResearchChart {
   x_axis_title: string;
   y_axis_title: string;
   series: ChartSeries[];
+  source?: {
+    kind: "uploaded_dataset" | "internal_analytics";
+    dataset_id?: string | null;
+  } | null;
 }
 
 export interface ResearchVisualizations {
@@ -238,6 +231,9 @@ export interface DashboardDesignSpec {
 }
 
 export interface ResearchJobResult {
+  task_mode?: "research" | "dashboard";
+  source_dataset_id?: string | null;
+  dashboard?: import("./dashboards").DashboardSnapshot;
   report?: string;
   analyst_findings?: unknown;
   collector_findings?: unknown;
@@ -280,6 +276,7 @@ export interface ResearchEventPayload {
   message?: string;
   stage?: string;
   status?: string;
+  chunk?: string;
 }
 
 export interface ResearchJobCancellationResponse {

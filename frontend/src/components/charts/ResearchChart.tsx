@@ -4,8 +4,15 @@ import type { PlotParams } from "react-plotly.js";
 import type {
   DashboardDesignSpec,
   ResearchChart as ResearchChartSpec,
+  ChartDataPoint,
 } from "../../services/research";
 import "./ResearchChart.css";
+import {
+  getDashboardColorway,
+  referenceDashboardTheme,
+  resolveDashboardPalette,
+  withReferencePlotTheme,
+} from "./dashboardReferenceTheme";
 
 // Plotly is loaded only when a chart is rendered.
 const Plot = lazy(() => import("./PlotlyRenderer"));
@@ -53,9 +60,9 @@ function safeThemeColor(
   if (!value) return fallback;
 
   const candidate = value.trim();
-  const isHex = /^#(?:[\\da-f]{3}|[\\da-f]{4}|[\\da-f]{6}|[\\da-f]{8})$/i.test(candidate);
-  const isRgb = /^rgba?\\([\\d.%\\s,/]+\\)$/i.test(candidate);
-  const isHsl = /^hsla?\\([\\d.%\\s,/]+\\)$/i.test(candidate);
+  const isHex = /^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(candidate);
+  const isRgb = /^rgba?\([\d.%\s,/]+\)$/i.test(candidate);
+  const isHsl = /^hsla?\([\d.%\s,/]+\)$/i.test(candidate);
 
   return isHex || isRgb || isHsl ? candidate : fallback;
 }
@@ -73,8 +80,15 @@ function safeFontFamily(
 
 function getSeriesColors(
   designSpec?: DashboardDesignSpec | null,
+  themeVariant: "report" | "dashboard" = "report",
 ): string[] {
-  if (!designSpec) return SERIES_COLORS;
+  if (themeVariant === "dashboard") {
+    return getDashboardColorway(designSpec);
+  }
+
+  if (!designSpec) {
+    return SERIES_COLORS;
+  }
 
   const dominantColors = designSpec.palette.dominant_colors
     .map((value) => safeThemeColor(value, ""))
@@ -96,20 +110,24 @@ function getBarColors(
   series: ResearchChartSpec["series"][number],
   fallbackColor: string,
   designSpec?: DashboardDesignSpec | null,
+  themeVariant: "report" | "dashboard" = "report",
 ): string | string[] {
-  const designColors = getSeriesColors(designSpec);
+  const designColors = getSeriesColors(designSpec, themeVariant);
+  const resolvedPalette = themeVariant === "dashboard"
+    ? resolveDashboardPalette(designSpec)
+    : null;
 
   switch (chartId) {
     case "top-products":
       return series.data.map((_, index) =>
-        designSpec
+        designSpec || themeVariant === "dashboard"
           ? designColors[index % designColors.length]
           : TOP_PRODUCT_COLORS[index % TOP_PRODUCT_COLORS.length],
       );
 
     case "sales-seasonality":
       return series.data.map((_, index) =>
-        designSpec
+        designSpec || themeVariant === "dashboard"
           ? designColors[index % designColors.length]
           : SEASONALITY_COLORS[index % SEASONALITY_COLORS.length],
       );
@@ -119,20 +137,20 @@ function getBarColors(
         if (point.metadata.direction === "high") {
           return safeThemeColor(
             designSpec?.palette.negative,
-            "#E05252",
+            resolvedPalette?.danger ?? "#E05252",
           );
         }
 
         if (point.metadata.direction === "low") {
           return safeThemeColor(
             designSpec?.palette.warning,
-            "#4385C5",
+            resolvedPalette?.warning ?? "#4385C5",
           );
         }
 
         return safeThemeColor(
           designSpec?.palette.muted_text,
-          "#9295A5",
+          resolvedPalette?.muted ?? "#9295A5",
         );
       });
 
@@ -161,11 +179,15 @@ function formatMetadataLabel(value: string): string {
 interface ResearchChartProps {
   chart: ResearchChartSpec;
   designSpec?: DashboardDesignSpec | null;
+  onPointSelect?: (point: ChartDataPoint) => void;
+  themeVariant?: "report" | "dashboard";
 }
 
 export default function ResearchChart({
   chart,
   designSpec,
+  onPointSelect,
+  themeVariant = "report",
 }: ResearchChartProps) {
   const isHorizontalBar = chart.chart_type === "bar";
 
@@ -178,7 +200,8 @@ export default function ResearchChart({
 
     chart.series.forEach((series, seriesIndex) => {
       const renderAs = series.render_as ?? chart.chart_type;
-      const color = getSeriesColors(designSpec)[seriesIndex % getSeriesColors(designSpec).length];
+      const seriesColors = getSeriesColors(designSpec, themeVariant);
+      const color = seriesColors[seriesIndex % seriesColors.length];
 
       const metadataKeys = Array.from(
         new Set(
@@ -218,10 +241,12 @@ export default function ResearchChart({
           y: series.data.map((point) => point.x),
           customdata,
           marker: {
-            color: getBarColors(chart.id, series, color, designSpec),
+            color: getBarColors(chart.id, series, color, designSpec, themeVariant),
             line: {
-              color: "rgba(255,255,255,0.85)",
-              width: 1,
+              color: themeVariant === "dashboard"
+                ? resolveDashboardPalette(designSpec).text
+                : "rgba(255,255,255,0.85)",
+              width: themeVariant === "dashboard" ? 0.55 : 1,
             },
           },
           hovertemplate,
@@ -251,30 +276,30 @@ export default function ResearchChart({
     });
 
     return traces;
-  }, [chart, isHorizontalBar, designSpec]);
+  }, [chart, isHorizontalBar, designSpec, themeVariant]);
 
   const layout = useMemo<NonNullable<PlotParams["layout"]>>(
     () => {
       const palette = designSpec?.palette;
+      const resolvedPalette = themeVariant === "dashboard"
+        ? resolveDashboardPalette(designSpec)
+        : null;
 
-      const textColor = safeThemeColor(
-        palette?.text,
-        "#625d70",
-      );
-      const mutedTextColor = safeThemeColor(
-        palette?.muted_text,
-        textColor,
-      );
-      const borderColor = safeThemeColor(
-        palette?.border,
-        "#ece9f2",
-      );
+      const textColor = themeVariant === "dashboard"
+        ? resolvedPalette?.text ?? referenceDashboardTheme.text
+        : safeThemeColor(palette?.text, "#625d70");
+      const mutedTextColor = themeVariant === "dashboard"
+        ? resolvedPalette?.muted ?? referenceDashboardTheme.muted
+        : safeThemeColor(palette?.muted_text, textColor);
+      const borderColor = themeVariant === "dashboard"
+        ? resolvedPalette?.border ?? referenceDashboardTheme.grid
+        : safeThemeColor(palette?.border, "#ece9f2");
       const fontFamily = safeFontFamily(
         designSpec?.typography.body_font_family,
         "Inter, sans-serif",
       );
 
-      return {
+      const baseLayout: NonNullable<PlotParams["layout"]> = {
         autosize: true,
         height: 360,
         margin: {
@@ -339,8 +364,22 @@ export default function ResearchChart({
           },
         },
       };
+
+      if (themeVariant !== "dashboard") return baseLayout;
+
+      return withReferencePlotTheme(
+        baseLayout as unknown as Record<string, unknown>,
+        {
+          text: textColor,
+          muted: mutedTextColor,
+          grid: borderColor,
+          colorway: getSeriesColors(designSpec, themeVariant),
+          surfaceHighlight: resolvedPalette?.surfaceHighlight ?? referenceDashboardTheme.surfaceHighlight,
+          accent: resolvedPalette?.primary ?? referenceDashboardTheme.accent,
+        },
+      ) as NonNullable<PlotParams["layout"]>;
     },
-    [chart, isHorizontalBar, designSpec],
+    [chart, isHorizontalBar, designSpec, themeVariant],
   );
 
   const config = useMemo<NonNullable<PlotParams["config"]>>(
@@ -357,6 +396,14 @@ export default function ResearchChart({
     }),
     [chart.id],
   );
+
+  const handlePlotClick: NonNullable<PlotParams["onClick"]> = (event) => {
+    if (!onPointSelect) return;
+    const selected = event.points?.[0];
+    if (!selected) return;
+    const point = chart.series[selected.curveNumber]?.data[selected.pointNumber];
+    if (point) onPointSelect(point);
+  };
 
   return (
     <article
@@ -387,6 +434,7 @@ export default function ResearchChart({
               data={plotData}
               layout={layout}
               config={config}
+              onClick={onPointSelect ? handlePlotClick : undefined}
               useResizeHandler
               style={{
                 width: "100%",

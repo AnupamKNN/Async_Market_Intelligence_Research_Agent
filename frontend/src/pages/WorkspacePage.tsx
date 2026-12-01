@@ -17,11 +17,16 @@ import {
   Activity,
   ArrowUp,
   Check,
+  ChevronUp,
   CheckCircle2,
   CircleAlert,
+  UserRound,
+  Settings,
   Database,
   LoaderCircle,
+  KeyRound,
   LogOut,
+  LayoutDashboard,
   Menu,
   MessageSquare,
   MoreHorizontal,
@@ -39,9 +44,7 @@ import {
   FileSpreadsheet,
   Paperclip,
 } from "lucide-react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../context/useAuth";
 import {
@@ -65,6 +68,9 @@ import {
   type ModelProvider,
 } from "../services/models";
 import { referenceImagesApi } from "../services/referenceImages";
+import { dashboardsApi, type DashboardSnapshot } from "../services/dashboards";
+import DashboardResultPanel from "../components/charts/DashboardResultPanel";
+import ResearchReportPanel from "../components/reports/ResearchReportPanel";
 
 interface ProgressItem {
   stage: string;
@@ -108,11 +114,14 @@ interface AssistantMessage {
   role: "assistant";
   status: ResearchStatus;
   jobId?: string;
+  datasetId?: string | null;
   progress: ProgressItem[];
   statusMessage?: string;
   report?: string;
   visualizations?: ResearchVisualizations | null;
   dashboardDesignSpec?: DashboardDesignSpec | null;
+  taskMode?: "research" | "dashboard";
+  dashboardSnapshot?: DashboardSnapshot | null;
   uploadedDatasetAnalyticsPlan?: DatasetAnalyticsPlan | null;
   uploadedDatasetAnalytics?: UploadedDatasetAnalytics | null;
   uploadedDatasetAnalyticsStatus?: string | null;
@@ -175,6 +184,13 @@ function formatStage(stage: string): string {
     .join(" ");
 }
 
+function resolveTaskMode(question: string): "research" | "dashboard" {
+  const text = question.toLowerCase();
+  return /\b(dashboard|visualization|visualisation)\b/.test(text)
+    ? "dashboard"
+    : "research";
+}
+
 function toChatMessages(jobs: ResearchJobResponse[]): ChatMessage[] {
   return jobs.flatMap((job): ChatMessage[] => {
     const report =
@@ -183,6 +199,9 @@ function toChatMessages(jobs: ResearchJobResponse[]): ChatMessage[] {
         : undefined;
 
     const isActive = job.status === "queued" || job.status === "running";
+    // Completed historical jobs predate the dashboard task mode. Preserve
+    // their original report presentation; infer mode only for active jobs.
+    const taskMode = job.result?.task_mode ?? (isActive ? resolveTaskMode(job.question) : "research");
 
     const userMessage: UserMessage = {
       id: `${job.job_id}-user`,
@@ -198,11 +217,14 @@ function toChatMessages(jobs: ResearchJobResponse[]): ChatMessage[] {
       jobId: job.job_id,
       progress: [],
       statusMessage: isActive
-        ? "Reconnecting to live research updates."
+        ? (taskMode === "dashboard" ? "Reconnecting to dashboard generation." : "Reconnecting to live research updates.")
         : undefined,
       report,
       visualizations: job.result?.visualizations ?? null,
+      datasetId: job.result?.source_dataset_id ?? null,
       dashboardDesignSpec: job.result?.dashboard_design_spec ?? null,
+      taskMode,
+      dashboardSnapshot: job.result?.dashboard ?? null,
       uploadedDatasetAnalyticsPlan:
         job.result?.uploaded_dataset_analytics_plan ?? null,
       uploadedDatasetAnalytics:
@@ -210,7 +232,7 @@ function toChatMessages(jobs: ResearchJobResponse[]): ChatMessage[] {
       uploadedDatasetAnalyticsStatus:
         job.result?.uploaded_dataset_analytics_status ?? null,
       reportError:
-        job.status === "completed" && !report
+        job.status === "completed" && !report && taskMode !== "dashboard"
           ? "The job completed, but no report was returned."
           : undefined,
       error: job.error || undefined,
@@ -271,9 +293,29 @@ function ConversationTitle({ title }: { title: string }) {
 export default function WorkspacePage() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (!(event.target instanceof Element)) return;
+      if (!event.target.closest(".chat-account-wrap")) setAccountMenuOpen(false);
+    };
+    const closeOnEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") setAccountMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [accountMenuOpen]);
+
   const [prompt, setPrompt] = useState("");
   const [selectedDatasetFile, setSelectedDatasetFile] =
     useState<File | null>(null);
@@ -292,6 +334,28 @@ export default function WorkspacePage() {
   const [modelCatalogueLoading, setModelCatalogueLoading] = useState(true);
   const [modelCatalogueError, setModelCatalogueError] = useState("");
   const [composerMenuOpen, setComposerMenuOpen] = useState(false);
+  const composerMenuRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!composerMenuOpen) return;
+
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      const target = event.target;
+      if (target instanceof Node && !composerMenuRef.current?.contains(target)) {
+        setComposerMenuOpen(false);
+      }
+    };
+    const closeOnEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") setComposerMenuOpen(false);
+    };
+
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [composerMenuOpen]);
 
   const [modelSelection, setModelSelection] =
     useState<ModelSelection | null>(() => {
@@ -365,6 +429,16 @@ export default function WorkspacePage() {
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   const [composerError, setComposerError] = useState("");
+  const [savingDashboardJobId, setSavingDashboardJobId] = useState<string | null>(null);
+  const [dashboardSaveError, setDashboardSaveError] = useState("");
+
+  useEffect(() => {
+    const initialPrompt = new URLSearchParams(location.search).get("prompt");
+    if (initialPrompt?.trim()) {
+      setPrompt(initialPrompt.trim());
+      setComposerError("");
+    }
+  }, [location.search]);
 
   useEffect(() => {
     let active = true;
@@ -397,6 +471,21 @@ export default function WorkspacePage() {
                 ),
             );
           };
+
+          if (current && !current.modelId) {
+            const providerData = catalogue.providers.find(
+              (item) => item.provider === current.provider,
+            );
+            const firstSupported = providerData?.models.find(
+              (model) => model.available && model.supports_research,
+            );
+            if (providerData?.configured && providerData.available && firstSupported) {
+              return {
+                provider: current.provider,
+                modelId: firstSupported.model_id,
+              };
+            }
+          }
 
           if (
             current &&
@@ -589,6 +678,14 @@ export default function WorkspacePage() {
     .map((part) => part[0])
     .join("")
     .toUpperCase();
+
+  const activeConversationTitle =
+    conversations.find((conversation) => conversation.id === conversationId)?.title ||
+    messages.find((message): message is UserMessage => message.role === "user")?.content
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 72) ||
+    "New conversation";
 
   const filteredConversations = useMemo(() => {
     const query = historyQuery.trim().toLowerCase();
@@ -835,7 +932,9 @@ export default function WorkspacePage() {
       if (job.status === "cancelled") {
         updateAssistant(assistantId, {
           status: "cancelled",
-          statusMessage: "Research was cancelled.",
+          statusMessage: messagesRef.current.get(assistantId)?.taskMode === "dashboard"
+            ? "Dashboard generation was cancelled."
+            : "Research was cancelled.",
           connection: "closed",
         });
 
@@ -853,6 +952,9 @@ export default function WorkspacePage() {
       }
 
       const report = job.result?.report;
+      const taskMode = job.result?.task_mode
+        ?? messagesRef.current.get(assistantId)?.taskMode
+        ?? "research";
 
       updateAssistant(assistantId, {
         status: "completed",
@@ -863,7 +965,10 @@ export default function WorkspacePage() {
             : undefined,
 
         visualizations: job.result?.visualizations ?? null,
+        datasetId: job.result?.source_dataset_id ?? messagesRef.current.get(assistantId)?.datasetId ?? null,
         dashboardDesignSpec: job.result?.dashboard_design_spec ?? null,
+        taskMode,
+        dashboardSnapshot: job.result?.dashboard ?? null,
 
         uploadedDatasetAnalyticsPlan:
           job.result?.uploaded_dataset_analytics_plan ?? null,
@@ -875,9 +980,11 @@ export default function WorkspacePage() {
           job.result?.uploaded_dataset_analytics_status ?? null,
 
         reportError:
-          typeof report === "string" && report.trim()
+          taskMode === "dashboard"
             ? undefined
-            : "The job completed, but no report was returned.",
+            : typeof report === "string" && report.trim()
+              ? undefined
+              : "The job completed, but no report was returned.",
 
         connection: "closed",
       });
@@ -998,7 +1105,9 @@ export default function WorkspacePage() {
       updateAssistant(assistantId, {
         status: "queued",
         statusMessage:
-          payload.message || "Research job accepted and queued.",
+          payload.message || (messagesRef.current.get(assistantId)?.taskMode === "dashboard"
+            ? "Dashboard request accepted and queued."
+            : "Research job accepted and queued."),
       });
     });
 
@@ -1006,7 +1115,9 @@ export default function WorkspacePage() {
       updateAssistant(assistantId, {
         status: "running",
         statusMessage:
-          payload.message || "Research execution started.",
+          payload.message || (messagesRef.current.get(assistantId)?.taskMode === "dashboard"
+            ? "Dashboard generation started."
+            : "Research execution started."),
       });
     });
 
@@ -1020,10 +1131,39 @@ export default function WorkspacePage() {
         progress: [
           ...previousProgress,
           {
-            stage: payload.stage || "research",
-            message: payload.message || "Research stage updated.",
+            stage: payload.stage || (messagesRef.current.get(assistantId)?.taskMode === "dashboard" ? "dashboard" : "research"),
+            message: payload.message || (messagesRef.current.get(assistantId)?.taskMode === "dashboard" ? "Dashboard stage updated." : "Research stage updated."),
           },
         ],
+      });
+    });
+
+    registerEvent("report_started", () => {
+      const previousProgress = messagesRef.current.get(assistantId)?.progress ?? [];
+      updateAssistant(assistantId, {
+        status: "running",
+        report: "",
+        statusMessage: "Writing your report from the completed analysis...",
+        progress: [
+          ...previousProgress,
+          { stage: "report_generation", message: "Preparing the readable summary and interactive tables." },
+        ],
+      });
+    });
+
+    registerEvent("report_chunk", (payload) => {
+      const currentReport = messagesRef.current.get(assistantId)?.report ?? "";
+      if (!payload.chunk) return;
+      updateAssistant(assistantId, {
+        status: "running",
+        report: currentReport + payload.chunk,
+        statusMessage: "Your findings are being written below...",
+      });
+    });
+
+    registerEvent("report_stream_complete", () => {
+      updateAssistant(assistantId, {
+        statusMessage: "Your report is ready; finalizing the results...",
       });
     });
 
@@ -1033,7 +1173,9 @@ export default function WorkspacePage() {
 
       updateAssistant(assistantId, {
         status: "completed",
-        statusMessage: "Research execution completed.",
+        statusMessage: messagesRef.current.get(assistantId)?.taskMode === "dashboard"
+          ? "Dashboard generation completed."
+          : "Research execution completed.",
         connection: "closed",
       });
 
@@ -1172,7 +1314,9 @@ export default function WorkspacePage() {
     setCancellingAssistantId(assistantId);
 
     updateAssistant(assistantId, {
-      statusMessage: "Cancelling your research request...",
+      statusMessage: messagesRef.current.get(assistantId)?.taskMode === "dashboard"
+        ? "Cancelling dashboard generation..."
+        : "Cancelling your research request...",
     });
 
     try {
@@ -1184,7 +1328,9 @@ export default function WorkspacePage() {
 
         updateAssistant(assistantId, {
           status: "cancelled",
-          statusMessage: "Research was cancelled.",
+          statusMessage: messagesRef.current.get(assistantId)?.taskMode === "dashboard"
+            ? "Dashboard generation was cancelled."
+            : "Research was cancelled.",
           connection: "closed",
         });
       } else if (result.status === "completed") {
@@ -1398,6 +1544,7 @@ export default function WorkspacePage() {
 
   async function submitQuestion(question: string) {
     const normalizedQuestion = question.trim();
+    const taskMode = resolveTaskMode(normalizedQuestion);
 
     if (
       !normalizedQuestion ||
@@ -1405,6 +1552,17 @@ export default function WorkspacePage() {
       loadingConversationId ||
       hasActiveResearch
     ) {
+      return;
+    }
+
+    if (
+      modelSelection &&
+      (modelSelection.provider === "groq" || modelSelection.provider === "openai") &&
+      (!selectedProviderCatalogue?.configured || !modelSelection.modelId || !selectedModel)
+    ) {
+      const providerName = modelSelection.provider === "groq" ? "Groq" : "OpenAI";
+      setComposerMenuOpen(true);
+      setComposerError(`Add your own ${providerName} API key in Settings to load models and start research.`);
       return;
     }
 
@@ -1428,7 +1586,8 @@ export default function WorkspacePage() {
       role: "assistant",
       status: "submitting",
       progress: [],
-      statusMessage: "Submitting your research question...",
+      taskMode,
+      statusMessage: taskMode === "dashboard" ? "Preparing your dashboard request..." : "Submitting your research question...",
       connection: "connecting",
     };
 
@@ -1504,11 +1663,12 @@ export default function WorkspacePage() {
       }
 
       updateAssistant(assistantMessage.id, {
-        statusMessage: "Submitting your research question...",
+        statusMessage: taskMode === "dashboard" ? "Starting dashboard generation..." : "Submitting your research question...",
       });
 
       const accepted = await researchApi.submit({
         question: normalizedQuestion,
+        task_mode: taskMode,
         conversation_id: conversationId ?? undefined,
         ...(datasetId ? { dataset_id: datasetId } : {}),
         ...(referenceImageIds.length > 0
@@ -1540,7 +1700,10 @@ export default function WorkspacePage() {
       updateAssistant(assistantMessage.id, {
         status: "queued",
         jobId: accepted.job_id,
-        statusMessage: "Research job accepted and queued.",
+        datasetId: datasetId ?? null,
+        statusMessage: taskMode === "dashboard"
+          ? "Dashboard request accepted. Preparing the data and layout."
+          : "Research job accepted and queued.",
       });
 
       void refreshConversationList();
@@ -1885,6 +2048,22 @@ export default function WorkspacePage() {
     }
   }
 
+  async function saveResearchDashboard(jobId: string) {
+    if (savingDashboardJobId) return;
+    setSavingDashboardJobId(jobId);
+    setDashboardSaveError("");
+    try {
+      const dashboard = await dashboardsApi.create(jobId);
+      navigate(`/dashboards/${encodeURIComponent(dashboard.id)}`);
+    } catch (error) {
+      setDashboardSaveError(
+        error instanceof Error ? error.message : "Unable to save this dashboard.",
+      );
+    } finally {
+      setSavingDashboardJobId(null);
+    }
+  }
+
   function renderAssistantMessage(message: AssistantMessage) {
     const isActive =
       message.status === "submitting" ||
@@ -1911,14 +2090,14 @@ export default function WorkspacePage() {
 
         <div className="chat-assistant-content">
           <div className="chat-assistant-heading">
-            <strong>ASYNC RESEARCH AGENT</strong>
+            <strong>{message.taskMode === "dashboard" ? "MarketLens AI DASHBOARD BUILDER" : "MARKETLENS AI RESEARCH AGENT"}</strong>
 
             <span
               className={`chat-result-status ${message.status}`}
             >
               {message.status === "submitting" && "Submitting"}
               {message.status === "queued" && "Queued"}
-              {message.status === "running" && "Researching"}
+              {message.status === "running" && (message.taskMode === "dashboard" ? "Building dashboard" : "Researching")}
               {message.status === "completed" && "Completed"}
               {message.status === "failed" && "Failed"}
               {message.status === "cancelled" && "Cancelled"}
@@ -1935,15 +2114,15 @@ export default function WorkspacePage() {
                 <div>
                   <strong>
                     {message.status === "queued"
-                      ? "Waiting for a worker"
+                      ? (message.taskMode === "dashboard" ? "Waiting for the dashboard builder" : "Waiting for a worker")
                       : message.status === "submitting"
-                        ? "Sending research request"
-                        : "Research in progress"}
+                        ? (message.taskMode === "dashboard" ? "Preparing dashboard generation" : "Sending research request")
+                        : (message.taskMode === "dashboard" ? "Building your dashboard" : "Research in progress")}
                   </strong>
 
                   <span>
                     {message.statusMessage ||
-                      "Preparing your research workflow."}
+                      (message.taskMode === "dashboard" ? "Preparing your dashboard workflow." : "Preparing your research workflow.")}
                   </span>
                 </div>
               </div>
@@ -1968,53 +2147,69 @@ export default function WorkspacePage() {
 
               {message.connection === "reconnecting" && (
                 <div className="chat-connection-notice">
-                  Reconnecting to live research updates. The backend job
-                  continues independently.
+                  {message.taskMode === "dashboard"
+                    ? "Reconnecting to dashboard generation updates. The job continues independently."
+                    : "Reconnecting to live research updates. The backend job continues independently."}
                 </div>
               )}
             </div>
           )}
 
+          {isActive && message.taskMode !== "dashboard" && message.report && (
+            <div className="chat-report chat-report-live">
+              <div className="chat-report-heading">
+                <span className="chat-report-heading-title">
+                  <LoaderCircle size={16} className="spin" />
+                  Preparing your research report
+                </span>
+              </div>
+              <ResearchReportPanel report={message.report} streaming />
+            </div>
+          )}
+
           {message.status === "completed" && (
             <>
-              {message.report ||
-              hasVisualizations ||
-              hasUploadedDatasetAnalytics ? (
-                <div className="chat-report">
-                  <div className="chat-report-heading">
-                    <CheckCircle2 size={17} />
-                    {message.report
-                      ? "Research report"
-                      : hasUploadedDatasetAnalytics
-                        ? "Dataset analysis"
-                        : "Research visualizations"}
+              {message.taskMode === "dashboard" ? (
+                message.dashboardSnapshot ? (
+                  <DashboardResultPanel
+                    snapshot={message.dashboardSnapshot}
+                    saving={savingDashboardJobId === message.jobId}
+                    saveError={dashboardSaveError}
+                    onSave={message.jobId ? () => void saveResearchDashboard(message.jobId!) : undefined}
+                  />
+                ) : (
+                  <div className="chat-report-error" role="alert">
+                    <CircleAlert size={16} />
+                    {message.reportError || "The dashboard job completed, but no dashboard layout was returned."}
                   </div>
-
-                  {message.report && (
-                    <div className="chat-markdown">
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                        {message.report}
-                      </ReactMarkdown>
-                    </div>
-                  )}
-
-                  <UploadedDatasetAnalyticsPanel
-                    analytics={message.uploadedDatasetAnalytics}
-                    plan={message.uploadedDatasetAnalyticsPlan}
-                    status={message.uploadedDatasetAnalyticsStatus}
-                  />
-
-                  <ResearchVisualizationsPanel
-                    visualizations={message.visualizations}
-                    designSpec={message.dashboardDesignSpec}
-                  />
-                </div>
+                )
               ) : (
-                <div className="chat-report-error" role="alert">
-                  <CircleAlert size={16} />
-                  {message.reportError ||
-                    "The research completed, but the report is not available."}
-                </div>
+                message.report || hasVisualizations || hasUploadedDatasetAnalytics ? (
+                  <div className="chat-report">
+                    <div className="chat-report-heading">
+                      <span className="chat-report-heading-title">
+                        <CheckCircle2 size={17} />
+                        {message.report ? "Research report" : hasUploadedDatasetAnalytics ? "Dataset analysis" : "Research visualizations"}
+                      </span>
+                    </div>
+                    {message.report && <ResearchReportPanel report={message.report} />}
+                    <UploadedDatasetAnalyticsPanel
+                      analytics={message.uploadedDatasetAnalytics}
+                      plan={message.uploadedDatasetAnalyticsPlan}
+                      status={message.uploadedDatasetAnalyticsStatus}
+                    />
+                    <ResearchVisualizationsPanel
+                      visualizations={message.visualizations}
+                      designSpec={message.dashboardDesignSpec}
+                      selectedDatasetId={message.datasetId}
+                    />
+                  </div>
+                ) : (
+                  <div className="chat-report-error" role="alert">
+                    <CircleAlert size={16} />
+                    {message.reportError || "The research completed, but the report is not available."}
+                  </div>
+                )
               )}
             </>
           )}
@@ -2027,7 +2222,7 @@ export default function WorkspacePage() {
               <CircleAlert size={17} />
 
               <div>
-                <strong>Research could not be completed</strong>
+                <strong>{message.taskMode === "dashboard" ? "Dashboard could not be generated" : "Research could not be completed"}</strong>
 
                 <span>
                   {message.error || "An unexpected error occurred."}
@@ -2095,7 +2290,7 @@ export default function WorkspacePage() {
             </span>
 
             <span className="chat-brand-copy">
-              <strong>ASYNC</strong>
+              <strong>MarketLens AI</strong>
               <small>MARKET INTELLIGENCE</small>
             </span>
           </div>
@@ -2155,6 +2350,17 @@ export default function WorkspacePage() {
         >
           <Plus size={18} />
           <span>New chat</span>
+        </button>
+
+        <button
+          type="button"
+          className="chat-dashboard-nav-button"
+          onClick={() => navigate("/dashboards")}
+          title="Saved dashboards"
+          aria-label="Saved dashboards"
+        >
+          <LayoutDashboard size={16} />
+          <span>Saved dashboards</span>
         </button>
 
         {historySearchOpen && !sidebarCollapsed && (
@@ -2340,38 +2546,55 @@ export default function WorkspacePage() {
         </div>
 
         <div className="chat-sidebar-footer">
-          <div className="chat-privacy">
-            <ShieldCheck size={16} />
-            <span>Private workspace</span>
-          </div>
-
-          <div className="chat-user">
-            <div className="chat-avatar">
-              {initials || "U"}
-            </div>
-
-            <div className="chat-user-details">
-              <strong>{displayName}</strong>
-              <span>{email}</span>
-            </div>
-
+          <div className="chat-account-wrap">
             <button
               type="button"
-              className="chat-logout"
-              onClick={handleLogout}
-              disabled={loggingOut}
-              aria-label="Sign out"
-              title="Sign out"
+              className={`chat-user chat-user-trigger ${accountMenuOpen ? "active" : ""}`}
+              onClick={() => setAccountMenuOpen((open) => !open)}
+              aria-haspopup="menu"
+              aria-expanded={accountMenuOpen}
+              aria-label={`Account menu for ${displayName}`}
+              title={displayName}
             >
-              <LogOut size={17} />
+              <span className="chat-avatar">
+                {user?.avatar_data_url ? (
+                  <img src={user.avatar_data_url} alt="" />
+                ) : (
+                  initials || "U"
+                )}
+              </span>
+              <span className="chat-user-details">
+                <strong>{displayName}</strong>
+                <span>{email}</span>
+              </span>
+              <ChevronUp className="chat-user-chevron" size={15} />
             </button>
+
+            {accountMenuOpen && (
+              <div className="chat-account-menu" role="menu" aria-label="Account options">
+                <div className="chat-account-menu-heading">
+                  <strong>{displayName}</strong>
+                  <span>{email}</span>
+                </div>
+                <button type="button" role="menuitem" onClick={() => { setAccountMenuOpen(false); navigate("/profile"); }}>
+                  <UserRound size={15} /><span>Profile</span>
+                </button>
+                <button type="button" role="menuitem" onClick={() => { setAccountMenuOpen(false); navigate("/settings"); }}>
+                  <Settings size={15} /><span>Settings</span>
+                </button>
+                <div className="chat-account-menu-divider" />
+                <button type="button" role="menuitem" className="logout-action" onClick={() => void handleLogout()} disabled={loggingOut}>
+                  {loggingOut ? <LoaderCircle size={15} className="chat-history-loading" /> : <LogOut size={15} />}
+                  <span>{loggingOut ? "Signing out…" : "Log out"}</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {logoutError && (
-            <p className="chat-error" role="alert">
-              {logoutError}
-            </p>
+            <p className="chat-error" role="alert">{logoutError}</p>
           )}
+
         </div>
       </aside>
 
@@ -2394,15 +2617,10 @@ export default function WorkspacePage() {
                 <Sparkles size={15} />
               </span>
 
-              <span>Research assistant</span>
+              <span className="chat-conversation-heading" title={activeConversationTitle}>
+                {activeConversationTitle}
+              </span>
             </div>
-          </div>
-
-          <div className="chat-topbar-right">
-            <span className="chat-engine-status">
-              <span className="chat-status-dot" />
-              Live research
-            </span>
           </div>
         </header>
 
@@ -2617,7 +2835,7 @@ export default function WorkspacePage() {
               <div className="chat-composer-top">
                 <span className="chat-composer-label">
                   <span className="chat-composer-label-dot" />
-                  MESSAGE ASYNC
+                  MESSAGE MARKETLENS AI
                 </span>
 
                 <span className="chat-composer-hint">
@@ -2724,7 +2942,7 @@ export default function WorkspacePage() {
 
               <div className="chat-composer-bottom">
                 <div className="chat-composer-left-actions">
-                  <div className="chat-add-menu">
+                  <div className="chat-add-menu" ref={composerMenuRef}>
                     <button
                       type="button"
                       className="chat-add-button"
@@ -2781,6 +2999,15 @@ export default function WorkspacePage() {
                               );
                               if (!provider) return;
 
+                              if (!provider.configured) {
+                                setModelSelection({
+                                  provider: provider.provider,
+                                  modelId: "",
+                                });
+                                setComposerError("");
+                                return;
+                              }
+
                               const firstModel = provider.models.find(
                                 (model) =>
                                   model.available &&
@@ -2818,16 +3045,18 @@ export default function WorkspacePage() {
                                   key={provider.provider}
                                   value={provider.provider}
                                   disabled={
-                                    !provider.configured ||
-                                    !provider.available ||
-                                    !provider.models.some(
-                                      (model) =>
-                                        model.available &&
-                                        model.supports_research &&
-                                        (
-                                          referenceImages.length === 0 ||
-                                          model.capabilities.includes("vision")
-                                        ),
+                                    provider.configured &&
+                                    (
+                                      !provider.available ||
+                                      !provider.models.some(
+                                        (model) =>
+                                          model.available &&
+                                          model.supports_research &&
+                                          (
+                                            referenceImages.length === 0 ||
+                                            model.capabilities.includes("vision")
+                                          ),
+                                      )
                                     )
                                   }
                                 >
@@ -2836,7 +3065,7 @@ export default function WorkspacePage() {
                                     : provider.provider.charAt(0).toUpperCase() +
                                       provider.provider.slice(1)}
                                   {!provider.configured
-                                    ? " · Not configured"
+                                    ? " · API key required"
                                     : !provider.available
                                       ? " · Unavailable"
                                       : ""}
@@ -2846,7 +3075,9 @@ export default function WorkspacePage() {
                           </select>
                         </label>
 
-                        {modelSelection && selectedProviderCatalogue && (
+                        {modelSelection &&
+                          modelSelection.modelId &&
+                          selectedProviderCatalogue?.configured && (
                           <label className="chat-model-field">
                             <span>Model</span>
                             <select
@@ -2899,6 +3130,28 @@ export default function WorkspacePage() {
                             </select>
                           </label>
                         )}
+
+                        {modelSelection &&
+                          (modelSelection.provider === "groq" || modelSelection.provider === "openai") &&
+                          selectedProviderCatalogue &&
+                          !selectedProviderCatalogue.configured && (
+                            <div className="chat-model-key-prompt" role="status">
+                              <KeyRound size={16} />
+                              <div>
+                                <strong>{modelSelection.provider === "groq" ? "Groq" : "OpenAI"} API key required</strong>
+                                <span>Add your own API key in Settings to load this provider’s available models.</span>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setComposerMenuOpen(false);
+                                    navigate("/settings");
+                                  }}
+                                >
+                                  Open Settings
+                                </button>
+                              </div>
+                            </div>
+                          )}
 
                         {modelCatalogueLoading && (
                           <span className="chat-model-status">

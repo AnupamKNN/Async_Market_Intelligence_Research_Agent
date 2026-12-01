@@ -23,6 +23,7 @@ class AuthUserResponse(BaseModel):
     display_name: str
     email_verified: bool
     created_at: datetime
+    avatar_data_url: str | None = None
 
 
 class AuthResponse(BaseModel):
@@ -32,3 +33,9 @@ class AuthResponse(BaseModel):
 
 class AuthMessageResponse(BaseModel):
     message: str
+
+
+class ProfileUpdateRequest(BaseModel):
+    display_name: str = Field(min_length=1, max_length=100)
+    email: EmailStr
+    avatar_data_url: str | None = Field(default=None, max_length=720_000)

@@ -5,11 +5,13 @@ import type {
   ResearchVisualizations as ResearchVisualizationsData,
 } from "../../services/research";
 import ResearchChart from "./ResearchChart";
+import { getReportCharts } from "./reportDataGuard";
 import "./ResearchChart.css";
 
 interface ResearchVisualizationsProps {
   visualizations?: ResearchVisualizationsData | null;
   designSpec?: DashboardDesignSpec | null;
+  selectedDatasetId?: string | null;
 }
 
 type ReferenceDesignStyles = CSSProperties & {
@@ -125,9 +127,14 @@ function buildReferenceStyles(
 export function ResearchVisualizationsPanel({
   visualizations,
   designSpec,
+  selectedDatasetId,
 }: ResearchVisualizationsProps) {
-  const charts = visualizations?.charts ?? [];
-  const warnings = visualizations?.warnings ?? [];
+  const sourceCharts = visualizations?.charts ?? [];
+  const charts = getReportCharts(visualizations, selectedDatasetId);
+  const warnings = [...(visualizations?.warnings ?? [])];
+  if (selectedDatasetId && sourceCharts.length > 0 && charts.length < sourceCharts.length) {
+    warnings.push("Charts without verified provenance for the selected dataset were hidden.");
+  }
 
   if (charts.length === 0 && warnings.length === 0 && !designSpec) {
     return null;
@@ -151,7 +158,7 @@ export function ResearchVisualizationsPanel({
               <h2>Interactive visualizations</h2>
               <p>
                 {designSpec
-                  ? designSpec.design_summary
+                  ? "Chart styling is adapted from your visual reference; titles, metrics and labels are generated from your data."
                   : "Explore the analytical findings through interactive charts."}
               </p>
             </div>
