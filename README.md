@@ -1,6 +1,6 @@
 # MarketLens AI
 
-**Market Intelligence & Analytics Copilot**  
+**Market Intelligence & Analytics Copilot**
 *Research. Analyze. Visualize. Decide.*
 
 MarketLens AI is an interactive AI-powered analytics and research application. It brings together dataset analysis, evidence-backed market research, sentiment inference and prompt-generated interactive dashboards in one workspace. Users can also provide a reference image to guide a dashboard's visual design without changing the underlying data or calculations.
@@ -352,7 +352,20 @@ src/market_intelligence/
   orchestration/        Supervisor, Collector, Analyst, graph and visualizations
   workers/              Redis Streams research worker
   mcp/                  Internal analytics, external research and sentiment tools
-  services/             Analytics, evidence, auth, dashboards and model services
+  services/             Application services, model integrations and guardrails
+    agent_guardrails.py             Request/tool/output validation guardrails
+    conversation_memory.py          Bounded conversation context and memory
+    dashboard_builder.py            Dashboard snapshot and visualization assembly
+    dashboard_design_spec.py        Dashboard visual-design specification
+    dataset_analytics_context.py    Dataset context for analytical workflows
+    dataset_grounded_report.py      Dataset-grounded report and provenance support
+    llm_gateway.py                  LLM provider gateway and request handling
+    provider_access.py              Provider/model access resolution
+    reference_image_analyzer.py     Reference-image design analysis
+    research_report.py              Research report assembly
+    structured_output.py            Structured model-output handling
+    user_model_context.py            User-specific model context/settings
+    user_secrets.py                 User credential storage and access
   db/repositories/      PostgreSQL persistence
   schemas/              Request, response and structured-output schemas
 frontend/
