@@ -1,153 +1,264 @@
-# Async Market Intelligence & Research Agent (ASYNC)
+# MarketLens AI
 
-An interactive portfolio demonstration of an AI-powered market intelligence application. Users upload structured datasets, ask business questions in natural language, run asynchronous research workflows, inspect evidence-backed findings and visualizations, and save interactive dashboards.
+**Market Intelligence & Analytics Copilot**  
+*Research. Analyze. Visualize. Decide.*
 
-> **Demo scope:** This repository is designed to demonstrate a complete AI analytics product in a local development environment. It is not a hosted multi-tenant SaaS deployment.
+MarketLens AI is an interactive AI-powered analytics and research application. It brings together dataset analysis, evidence-backed market research, sentiment inference and prompt-generated interactive dashboards in one workspace. Users can also provide a reference image to guide a dashboard's visual design without changing the underlying data or calculations.
 
-## What the application demonstrates
+> **Project scope:** MarketLens AI is a portfolio/demo application intended to be run in a controlled local or single-instance environment. It is not a hosted, production-hardened multi-tenant SaaS service. Do not expose it directly to the public internet or use confidential client data in a public demonstration.
 
-- **Conversational research workspace** with persistent conversations, job progress streaming, dataset attachment, model selection and reference-image upload/paste.
-- **LangGraph research workflow** using Supervisor, Collector and Analyst stages.
-- **Internal analytics** over uploaded CSV/XLSX datasets, with validated declarative plans and deterministic Python execution.
-- **External research** using FRED economic indicators and GNews articles when API credentials are configured.
-- **Evidence provenance** with source IDs, source metadata, objective-level assessments and citations.
-- **Sentiment inference** using the bundled trained classical ML model.
-- **Interactive Plotly visualizations** with hover details, zoom, pan, legend controls and chart-point selection.
-- **Prompt-generated dashboard snapshots** built from research and dataset analytics, with KPI cards, filters, linked chart/table filtering, rename, save, reopen and delete.
-- **Reference-image-guided dashboard styling**. Reference images guide visual design; they are not treated as datasets.
-- **Provider selection** for Ollama, Groq and OpenAI. Jobs retain the provider/model selected when the request is submitted; otherwise configured defaults apply. Groq/OpenAI keys are managed by each signed-in user in Settings.
-- **Agent security and evaluation** with request/tool/dashboard guardrails, bounded conversation context, tenant-scoped Redis tool caching, and offline evidence/citation evaluation.
-- **Optional AI observability and gateway routing** through LangSmith and a self-hosted Portkey gateway.
-- **Email/password authentication** is the supported login path in this demo. Google sign-in has been removed until a complete OAuth flow is configured.
+---
 
-## Main user journey
+## Contents
 
-1. Register or log in.
-2. Open the Workspace and attach a CSV/XLSX dataset.
-3. Optionally paste or attach reference images to guide the dashboard's visual style.
-4. Select an available LLM provider/model and describe the analysis in natural language.
-5. Follow asynchronous progress while the Supervisor plans the work, the Collector assesses evidence and the Analyst interprets validated results.
-6. Review the report, evidence, dataset analytics and interactive charts.
-7. Select **Save dashboard** to create a persistent dashboard snapshot.
-8. Open **Saved dashboards** to filter, cross-filter, rename, refine in the Workspace or delete dashboards.
+- [What you can do](#what-you-can-do)
+- [How it works](#how-it-works)
+- [Technology stack](#technology-stack)
+- [Requirements](#requirements)
+- [Get the project](#get-the-project)
+- [Install uv and Python](#install-uv-and-python)
+- [Configure the environment](#configure-the-environment)
+- [Start PostgreSQL and Redis](#start-postgresql-and-redis)
+- [Install backend dependencies](#install-backend-dependencies)
+- [Start the API and research worker](#start-the-api-and-research-worker)
+- [Start the frontend](#start-the-frontend)
+- [Configure an LLM provider](#configure-an-llm-provider)
+- [Try the demo](#try-the-demo)
+- [Run tests and quality checks](#run-tests-and-quality-checks)
+- [Project structure](#project-structure)
+- [Additional documentation](#additional-documentation)
+- [Troubleshooting](#troubleshooting)
+- [Known limitations](#known-limitations)
+- [Security and local data](#security-and-local-data)
 
-## Architecture
+## What you can do
+
+- **Conversational analytics workspace:** Upload CSV/XLSX files, ask business questions in natural language, attach reference images, choose an available model and follow asynchronous job progress.
+- **Agentic research workflow:** A LangGraph workflow coordinates Supervisor, Collector and Analyst stages.
+- **Dataset-grounded analysis:** The system produces validated declarative analytics plans and executes calculations deterministically in Python rather than executing arbitrary model-generated code.
+- **External evidence retrieval:** Retrieve FRED economic indicators and GNews articles when the corresponding credentials are configured.
+- **Evidence and citations:** Inspect source references, source metadata, objective-level evidence assessments and citations in research results.
+- **Sentiment inference:** Run inference using the bundled classical machine-learning sentiment model.
+- **Interactive visualizations:** Explore Plotly charts with hover details, zoom, pan, legend controls and chart-point selection.
+- **Prompt-generated dashboards:** Generate dashboard snapshots from natural-language requests, including KPI cards, filters and linked chart/table filtering. Save, reopen, refine, rename and delete dashboards.
+- **Reference-image-guided styling:** Use an uploaded or pasted image as visual guidance for dashboard colors, typography, spacing and layout. Reference images guide presentation; they are not treated as data sources.
+- **Multiple model providers:** Select Ollama, Groq or OpenAI. Groq and OpenAI credentials are managed by the signed-in user in Settings.
+- **Security and evaluation controls:** Apply request, tool and dashboard guardrails, bounded conversation context, user-scoped Redis tool caching and offline evidence/citation evaluation.
+
+## How it works
 
 ```mermaid
 flowchart TD
-    UI[React Workspace] --> API[FastAPI]
+    UI[React workspace] --> API[FastAPI]
     API --> DB[(PostgreSQL)]
-    API --> OUTBOX[Transactional Outbox]
+    API --> OUTBOX[Transactional outbox]
     OUTBOX --> REDIS[(Redis Streams)]
-    REDIS --> WORKER[Async Research Worker]
-    WORKER --> GRAPH[LangGraph Workflow]
+    REDIS --> WORKER[Research worker]
+    WORKER --> GRAPH[LangGraph workflow]
     GRAPH --> SUP[Supervisor]
-    SUP --> RET[Internal / External Retrieval]
+    SUP --> RET[Internal analytics / external research]
     RET --> COL[Collector]
     COL --> AN[Analyst]
-    AN --> MET[Deterministic Metrics & Plotly Specs]
+    AN --> MET[Validated metrics and Plotly specifications]
     MET --> DB
-    UI --> DASH[Saved Dashboard API]
+    UI --> DASH[Saved dashboard API]
     DASH --> DB
 ```
 
-### Technology
+### Main user journey
 
-| Area | Stack |
+1. Register or log in with email and password.
+2. Open the Workspace and upload or select a CSV/XLSX dataset.
+3. Optionally attach or paste a reference image to guide the visual style of the generated dashboard.
+4. Select an available model provider/model and describe the analysis in natural language.
+5. Follow asynchronous progress as the Supervisor plans the work, the Collector gathers and assesses evidence, and the Analyst interprets validated results.
+6. Review the research report, evidence, dataset analysis and interactive visualizations.
+7. Save a dashboard snapshot and access it later from Saved Dashboards.
+
+## Technology stack
+
+| Area | Technology |
 |---|---|
-| Backend | Python 3.13, FastAPI, Pydantic, asyncpg |
+| Backend API | Python 3.13, FastAPI, Pydantic, asyncpg |
 | Agent orchestration | LangChain, LangGraph |
-| Tools | FastMCP internal analytics, external research and sentiment tools |
-| Persistence / queue | PostgreSQL, Redis Streams, transactional outbox |
-| Models | Ollama, Groq, OpenAI (provider selectable) |
-| Analytics | Pandas, NumPy, deterministic validated execution |
+| Tool integration | FastMCP; internal analytics, external research and sentiment tools |
+| Persistence and job queue | PostgreSQL, Redis Streams, transactional outbox |
+| Model providers | Ollama, Groq, OpenAI |
+| Analytics | Pandas, NumPy, validated deterministic execution |
 | Frontend | React, TypeScript, Vite, Bootstrap/CSS |
-| Visualization | Plotly / react-plotly.js |
-| Tests | Pytest, pytest-asyncio, Ruff, frontend lint/build |
+| Visualizations | Plotly, react-plotly.js |
+| Tests and quality | Pytest, pytest-asyncio, Ruff, Oxlint, TypeScript/Vite build |
 
 ## Requirements
 
-- Python 3.13
-- `uv`
-- Node.js 22 or later and npm
-- Docker Engine / Docker Desktop with WSL integration, or an existing PostgreSQL and Redis service
-- At least one model provider: a locally running Ollama model, or a configured Groq/OpenAI API key
-- Optional: FRED and GNews API keys for external evidence retrieval
+Install or have access to the following:
 
-## AI engineering documentation
+| Requirement | Version / notes |
+|---|---|
+| Git | Current version; required to clone and update the repository |
+| Python | 3.13; `uv` can install and manage it for the project |
+| uv | Python project/dependency manager |
+| Node.js | 22 or later, with npm |
+| Docker | Docker Engine / Docker Desktop with Compose, or existing PostgreSQL and Redis services |
+| PostgreSQL | Required for users, jobs, settings and saved dashboards |
+| Redis | Required for the asynchronous research queue and scoped tool cache |
+| LLM provider | At least one: Ollama, Groq or OpenAI |
 
-- [Implemented AI capabilities and intentionally deferred techniques](docs/AI_CAPABILITIES.md)
-- [LLM gateway, Portkey and LangSmith configuration](docs/LLM_GATEWAY.md)
-- [Agent security and guardrail layers](docs/AI_SECURITY.md)
-- [Offline evaluation and security regression testing](docs/EVALUATION_GUIDE.md)
+Optional: FRED and GNews credentials enable the corresponding external evidence sources. A vision-capable model is needed for reference-image analysis.
 
-## Quick start
+## Get the project
 
-### 1. Configure environment
+Open a terminal (Ubuntu/WSL, macOS or Linux) or PowerShell on Windows.
+
+```bash
+git clone https://github.com/AnupamKNN/Async_Market_Intelligence_Research_Agent.git
+cd Async_Market_Intelligence_Research_Agent
+```
+
+To update an existing checkout later, run this from the repository directory:
+
+```bash
+git pull --ff-only
+```
+
+If the repository is private, configure GitHub access before cloning. If the release is published from a non-default branch, select that branch when cloning or switch to it after cloning.
+
+## Install uv and Python
+
+`uv` is used to create the project environment, install Python dependencies and run project commands. The official installation options are documented at [Astral's uv installation guide](https://docs.astral.sh/uv/getting-started/installation/).
+
+### Ubuntu / WSL / macOS / Linux
+
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+Restart the terminal or reload your shell configuration if `uv` is not immediately found. Verify the installation:
+
+```bash
+uv --version
+```
+
+### Windows PowerShell
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+Open a new PowerShell window and verify:
+
+```powershell
+uv --version
+```
+
+### Install Python 3.13 using uv
+
+From the repository root:
+
+```bash
+uv python install 3.13
+uv python pin 3.13
+python --version
+```
+
+The project commands below use `uv run`, so you do not need to create or activate a virtual environment manually.
+
+## Configure the environment
+
+From the repository root, create your local environment file:
 
 ```bash
 cp .env.example .env
 ```
 
-Edit `.env` and set the PostgreSQL password. Add credentials for the model and external research providers you intend to use. Never commit `.env`.
+On Windows PowerShell:
 
-The example configuration uses local Ollama with `qwen3.5:9b` so the default demonstration does not depend on a cloud API quota. Ensure Ollama is running and that the configured model is installed (`ollama pull qwen3.5:9b`). You can instead select Groq or OpenAI in the Workspace after configuring the corresponding API key and model ID. For reference-image analysis, choose a model that advertises vision capability in the model catalogue.
+```powershell
+Copy-Item .env.example .env
+```
 
-### 2. Start PostgreSQL and Redis
+Open `.env` and configure at least:
 
-The included Compose file runs PostgreSQL and Redis:
+- PostgreSQL connection settings and password.
+- Redis connection settings if you are not using the Compose defaults.
+- Default model provider and model, if you do not plan to select one in the UI.
+- Any optional FRED or GNews credentials you intend to use.
+
+Do not commit `.env` or paste API keys into source files. The example configuration is designed for a local Ollama demonstration using `qwen3.5:9b`. You can use another compatible model/provider by changing the environment configuration or selecting it in the application.
+
+## Start PostgreSQL and Redis
+
+The repository includes a Docker Compose configuration for PostgreSQL and Redis. Start both services from the repository root:
 
 ```bash
 docker compose up -d postgres redis
 docker compose ps
 ```
 
-The default PostgreSQL host port is `5433`, and Redis uses `6379`. If a port is already occupied, choose another available host port in `.env` before starting Compose. The same PostgreSQL port is used by the application.
+The example Compose configuration maps PostgreSQL to host port `5433` and Redis to `6379`. The application must use the same PostgreSQL host port configured in `.env`.
 
-If you already have a native PostgreSQL instance with the `market_intelligence` database and configured role, you can use it instead of the Compose PostgreSQL service. In that case, start only Redis:
+If a port is already occupied, change the host port mapping and the matching application connection setting before starting the services. Do not start a second PostgreSQL instance on an occupied port.
+
+If you already have a configured PostgreSQL instance and database, you can use it instead and start only Redis:
 
 ```bash
 docker compose up -d redis
 ```
 
-Do not start a second PostgreSQL instance on an occupied host port.
-
-### 3. Install Python dependencies
+To stop the Compose services when finished:
 
 ```bash
-uv sync
+docker compose down
 ```
 
-The default sync installs runtime, data/analytics, ML-inference and development-test dependencies. Large optional notebook and CUDA/PyTorch groups are intentionally excluded from the normal demo setup.
+This command keeps named volumes. Do not add `-v` unless you intentionally want to remove the local database volume and its data.
+
+## Install backend dependencies
+
+From the repository root:
+
+```bash
+uv sync --locked
+```
+
+This installs the dependencies recorded in `uv.lock` and creates the project environment. The normal setup includes the runtime, analytics/ML inference and development/test dependencies. Large optional notebook and deep-learning training dependencies are not part of the standard installation.
 
 Optional research notebook dependencies:
 
 ```bash
-uv sync --group research-notebooks
+uv sync --locked --group research-notebooks
 ```
 
-Optional deep-learning training dependencies (large CUDA/PyTorch install):
+Optional deep-learning training dependencies (large install; hardware/CUDA compatibility may need additional consideration):
 
 ```bash
-uv sync --group deep-learning
+uv sync --locked --group deep-learning
 ```
 
-### 4. Start the backend and worker
+## Start the API and research worker
 
-From the repository root:
+For the combined single-terminal runtime, run this from the **repository root**:
+
+```bash
+uv run python scripts/serve.py
+```
+
+The runtime supervisor starts the FastAPI/Uvicorn API, waits for API readiness, and then starts the asynchronous research worker. API and worker logs are displayed in the same terminal. Press `Ctrl+C` to request a coordinated shutdown.
+
+- **Application API:** http://127.0.0.1:8000
+- **OpenAPI / Swagger documentation:** http://127.0.0.1:8000/docs
+
+For local development with the development launcher, use:
 
 ```bash
 uv run scripts/dev.py
 ```
 
-This loads `.env`, starts FastAPI, waits for the API to accept connections, and then starts the asynchronous research worker. Use this development script so the API and worker receive the same environment configuration.
+Use the combined `scripts/serve.py` runtime when you want the API and worker managed together in one terminal. Do not start a second worker manually while the supervisor is already running.
 
-- API: http://127.0.0.1:8000
-- OpenAPI docs: http://127.0.0.1:8000/docs
+## Start the frontend
 
-### 5. Start the React frontend
-
-In a second terminal:
+Open a **second terminal**. From the repository root:
 
 ```bash
 cd frontend
@@ -156,32 +267,74 @@ npm ci
 npm run dev
 ```
 
-Open http://127.0.0.1:5173.
+On Windows PowerShell, use `Copy-Item .env.example .env.local` instead of `cp`.
 
-The frontend uses `VITE_API_BASE_URL` from `frontend/.env.local`. Keep that local file out of version control.
+Open the frontend at http://127.0.0.1:5173.
 
-## Demo dataset and prompts
+The frontend reads `VITE_API_BASE_URL` from `frontend/.env.local`. The example value points to the local API at `http://127.0.0.1:8000/api/v1`. Keep `.env.local` out of version control.
 
-A small synthetic retail sales file is included at `examples/retail_sales_demo.csv`. It is for demonstrating CSV upload and natural-language analytics; it is not real customer or market data.
+## Configure an LLM provider
 
-Suggested demo prompts are in `examples/demo_prompts.md`.
+MarketLens AI supports Ollama, Groq and OpenAI.
 
-## Model-provider behavior
+### Option A: Ollama (local model)
 
-- A provider/model explicitly selected in the Workspace is saved with the research job and applied consistently to the Supervisor, Collector and reference-image analysis settings.
-- If the job has no explicit selection, the `.env` defaults are used.
-- Ollama is useful for local, repeatable demonstrations without consuming cloud API quotas. Install a model and ensure the Ollama service is running before selecting it.
-- Groq/OpenAI availability, request limits and pricing depend on the account and service tier. A provider failure does not invalidate completed retrieval/analytics work: the Analyst emits a clearly labelled low-confidence Collector-based fallback rather than fabricating a model interpretation.
-- FRED/GNews are optional. When their credentials are missing or a provider returns no records, the report should show the corresponding evidence limitations.
+1. Install Ollama from [ollama.com](https://ollama.com/) and make sure its service is running.
+2. Pull the example model:
 
-## Testing and quality checks
+   ```bash
+   ollama pull qwen3.5:9b
+   ollama list
+   ```
+3. Confirm the provider/model defaults in `.env`, or select Ollama and an available model from the Workspace model selector.
+
+For reference-image analysis, select a model that supports vision. Model capabilities vary; a text-only model cannot perform image understanding.
+
+### Option B: Groq or OpenAI
+
+1. Create an API key with the provider.
+2. Register and log in to MarketLens AI.
+3. Open Settings and enter your own provider API key and preferred chat model.
+4. Select that provider/model in the Workspace when submitting a research request.
+
+Provider credentials are user-managed in Settings. Never commit personal provider keys to `.env.example`, source code or the repository. Provider availability, limits and pricing depend on the provider account and plan.
+
+### Optional external research sources
+
+FRED economic indicators and GNews article retrieval require their respective credentials. If credentials are not configured, the application can still demonstrate uploaded-dataset analysis and other enabled workflows; the report should indicate the resulting external-evidence limitations.
+
+## Try the demo
+
+A synthetic retail dataset is included:
+
+```text
+examples/retail_sales_demo.csv
+```
+
+It is intended for demonstrating upload and natural-language analytics; it is not real customer or market data.
+
+Suggested natural-language examples are available in [`examples/demo_prompts.md`](examples/demo_prompts.md). A recommended walkthrough is:
+
+1. Register a user and log in.
+2. Upload `examples/retail_sales_demo.csv` in the Workspace.
+3. Ask for sales, product, region or time-period analysis.
+4. Request an interactive dashboard and inspect its KPIs, charts, filters and cross-filtering.
+5. Attach or paste a reference image and generate/refine a dashboard design. Confirm that the reference changes only visual presentation, not the dataset or calculations.
+6. Run a research request with relevant external sources configured and inspect the report evidence/citations.
+7. Save the dashboard, open Saved Dashboards, rename it and reopen it.
+
+For a fuller presentation sequence, see [`docs/DEMO_RUNBOOK.md`](docs/DEMO_RUNBOOK.md).
+
+## Run tests and quality checks
+
+Run backend checks from the repository root:
 
 ```bash
 uv run pytest -q
-uv run ruff check src tests
+uv run ruff check src tests scripts
 ```
 
-Frontend checks:
+Run frontend checks:
 
 ```bash
 cd frontend
@@ -189,40 +342,104 @@ npm run lint
 npm run build
 ```
 
-Tests cover schema validation, data analytics planning/execution, evidence normalization, orchestration, worker/job handling, auth, dataset ingestion, reference-image handling, visualization generation and saved-dashboard snapshot construction.
+The test suite covers schema validation, analytics planning/execution, evidence normalization, orchestration, worker/job handling, authentication, dataset ingestion, reference-image handling, visualization generation, provider access, guardrails and saved-dashboard construction.
 
-## Project layout
+## Project structure
 
 ```text
 src/market_intelligence/
-  api/                  FastAPI app and versioned endpoints
+  api/                  FastAPI app and versioned API endpoints
   orchestration/        Supervisor, Collector, Analyst, graph and visualizations
-  workers/              Redis stream research worker
+  workers/              Redis Streams research worker
   mcp/                  Internal analytics, external research and sentiment tools
   services/             Analytics, evidence, auth, dashboards and model services
   db/repositories/      PostgreSQL persistence
   schemas/              Request, response and structured-output schemas
 frontend/
   src/pages/            Landing, login, workspace, datasets and dashboards
-  src/components/       Charts, dataset analytics and UI components
+  src/components/       Charts, reports and UI components
   src/services/         Typed API clients
-examples/               Synthetic demo dataset and sample prompts
-artifacts/sentiment/    Bundled sentiment inference artifacts
-scripts/                Development startup and smoke-test scripts
-tests/                  Unit and integration tests
-infrastructure/         PostgreSQL initialization scripts
+examples/               Synthetic demo dataset and suggested prompts
+docs/                   AI capabilities, security, gateway, evaluation and demo guides
+scripts/                Development, combined runtime and evaluation launchers
+tests/                  Unit, integration and security regression tests
+infrastructure/         PostgreSQL initialization and supporting configuration
 ```
 
-## Data, credentials and privacy
+## Additional documentation
 
-- `.env`, `frontend/.env.local`, uploaded datasets and reference-image uploads are local files and must not be committed.
-- The application stores uploaded datasets and reference images under the configured local storage directories, and stores user-specific metadata and research jobs in PostgreSQL.
-- The provided example dataset is synthetic. Bring your own CSV/XLSX for other demonstrations.
-- Do not upload confidential client data into a public portfolio demo.
+- [AI capabilities and implementation scope](docs/AI_CAPABILITIES.md)
+- [AI security and guardrails](docs/AI_SECURITY.md)
+- [LLM gateway, Portkey and LangSmith](docs/LLM_GATEWAY.md)
+- [Evaluation guide](docs/EVALUATION_GUIDE.md)
+- [Demo runbook](docs/DEMO_RUNBOOK.md)
+- [Implementation notes](docs/IMPLEMENTATION_NOTES.md)
+- [Final acceptance checklist](docs/FINAL_ACCEPTANCE_CHECKLIST.md)
+- [Single-command API and worker runtime](docs/SINGLE_COMMAND_RUNTIME.md)
 
-## Known demo limitations
+## Troubleshooting
 
-- The application is intended for local demonstrations and portfolio walkthroughs, not production internet exposure.
-- The dashboard is a persisted snapshot of completed research/analytics output. Re-running a refined analysis creates a new research result; the original saved dashboard remains unchanged unless saved again from that result.
-- Provider capabilities vary by model. Vision-guided design analysis requires a vision-capable selected model.
-- Optional external sources require their own API credentials and may return incomplete coverage.
+### `uv: command not found`
+
+Open a new terminal after installing uv. If it is still unavailable, follow the PATH instructions printed by the installer or revisit the [official installation guide](https://docs.astral.sh/uv/getting-started/installation/).
+
+### Python 3.13 is not available
+
+Run:
+
+```bash
+uv python install 3.13
+uv python pin 3.13
+uv sync --locked
+```
+
+### PostgreSQL connection fails
+
+- Confirm `docker compose ps` shows PostgreSQL as running.
+- Check the PostgreSQL host port in `.env` against the Compose mapping. The example host port is `5433`.
+- Confirm the database name, username and password match the initialized database.
+- If you use native PostgreSQL, ensure the configured database and role already exist.
+
+### Redis connection or worker startup fails
+
+- Confirm Redis is running with `docker compose ps`.
+- Check the Redis URL/host/port in `.env`.
+- Start the API and worker using `uv run python scripts/serve.py` from the repository root so both receive the same environment configuration.
+
+### Frontend cannot reach the API
+
+- Confirm the API is listening at `http://127.0.0.1:8000`.
+- Check `frontend/.env.local` and its `VITE_API_BASE_URL` value.
+- Restart the Vite development server after changing `.env.local`.
+
+### Ollama model is unavailable
+
+- Confirm the Ollama service is running.
+- Run `ollama list` and verify that the selected model is installed.
+- Pull the model if necessary, then refresh the model list in the application.
+
+### External research returns limited evidence
+
+FRED and GNews are optional integrations. Confirm that their credentials are configured and that the providers are reachable. Empty or unavailable external sources should be treated as evidence limitations, not as proof that the corresponding real-world event or indicator does not exist.
+
+## Known limitations
+
+- This repository demonstrates a local/single-instance application; production internet exposure requires additional infrastructure, operational hardening, monitoring, backups, and deployment-specific security review.
+- Email/password authentication is the supported login path in this demo. Google OAuth is not enabled until a complete OAuth configuration is provided.
+- The saved dashboard represents a snapshot of completed research/analytics output. A refined analysis creates a new result; save again to update the saved snapshot.
+- Vision-guided dashboard design requires a vision-capable selected model.
+- External-source coverage depends on configured credentials and provider availability.
+- Provider features, context windows, response quality, limits and pricing vary by model and provider.
+
+## Security and local data
+
+- Never commit `.env`, `frontend/.env.local`, provider credentials, `data/.secrets/`, uploaded files, local databases or private user data.
+- Uploaded datasets and reference images are stored in configured local storage directories; user metadata, jobs and saved dashboard records are persisted in PostgreSQL.
+- The included retail dataset is synthetic. Use non-confidential data for demonstrations.
+- Treat model outputs and external research as untrusted input; validate findings against the cited sources before making business decisions.
+
+---
+
+## License and usage
+
+Review the repository's license and third-party dependency terms before redistributing or using this project commercially. If no license file is present, do not assume that the repository grants broad reuse rights.
