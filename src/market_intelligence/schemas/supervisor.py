@@ -61,20 +61,26 @@ class SupervisorPlan(BaseModel):
 
     @model_validator(mode="after")
     def validate_retrieval_plan(self):
-        """Ensure that the selected sources have valid retrieval targets."""
-
-        if not self.sources:
-            return self
+        """Normalize source/target consistency, then validate the plan."""
 
         if len(set(self.sources)) != len(self.sources):
             raise ValueError("Research sources must be unique.")
 
         has_external_targets = bool(self.fred_series_ids or self.news_query)
 
-        if "external" in self.sources and not has_external_targets:
-            raise ValueError("External research requires FRED series IDs or a news query.")
+        # A retrieval target is an explicit signal that external research
+        # is required. Normalize the candidate plan before final validation.
+        # The supervisor node still applies the user's explicit source
+        # selection afterwards and removes disallowed targets.
+        if has_external_targets and "external" not in self.sources:
+            self.sources.append("external")
 
-        if "external" not in self.sources and has_external_targets:
-            raise ValueError("External retrieval targets require the external source.")
+        if not self.sources:
+            return self
+
+        if "external" in self.sources and not has_external_targets:
+            raise ValueError(
+                "External research requires FRED series IDs or a news query."
+            )
 
         return self

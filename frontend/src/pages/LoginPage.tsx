@@ -7,9 +7,7 @@ import {
   EyeOff,
   ShieldCheck,
 } from "lucide-react";
-import { Link, useLocation } from "react-router-dom";
-
-import { useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { useAuth } from "../context/useAuth";
 
@@ -25,56 +23,46 @@ function LoginPage() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
 
   const { login, register } = useAuth();
   const navigate = useNavigate();
-  
+
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-  event.preventDefault();
+    event.preventDefault();
+    setError("");
 
-  setError("");
-  setNotice("");
-
-  if (isSignup && password !== confirmPassword) {
-    setError("Your passwords do not match.");
-    return;
-  }
-
-  if (password.length < 8) {
-    setError("Password must contain at least 8 characters.");
-    return;
-  }
-
-  setIsSubmitting(true);
-
-  try {
-    if (isSignup) {
-      await register(email.trim(), password);
-    } else {
-      await login(email.trim(), password);
+    if (isSignup && password !== confirmPassword) {
+      setError("Your passwords do not match.");
+      return;
     }
 
-    navigate("/workspace", { replace: true });
-  } catch (error) {
-    setError(
-      error instanceof Error
-        ? error.message
-        : "Authentication failed. Please try again.",
-    );
-  } finally {
-    setIsSubmitting(false);
-  }
-}
+    if (password.length < 8) {
+      setError("Password must contain at least 8 characters.");
+      return;
+    }
 
-  function handleGoogleAuth() {
-    setError("");
-    setNotice(
-      "Google authentication will be enabled after backend OAuth integration."
-    );
+    setIsSubmitting(true);
+
+    try {
+      if (isSignup) {
+        await register(email.trim(), password);
+      } else {
+        await login(email.trim(), password);
+      }
+      navigate("/workspace", { replace: true });
+    } catch (error) {
+      setError(
+        error instanceof Error
+          ? error.message
+          : "Authentication failed. Please try again.",
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
   }
+
 
   return (
     <main className="login-shell">
@@ -85,7 +73,7 @@ function LoginPage() {
           </span>
 
           <span className="brand-name">
-            ASYNC
+            MarketLens AI
             <small>MARKET INTELLIGENCE</small>
           </span>
         </Link>
@@ -121,22 +109,6 @@ function LoginPage() {
               ? "Create your account to connect business data, coordinate intelligent research and discover actionable market insights."
               : "Sign in to continue your market research, explore business intelligence and access your previous conversations."}
           </p>
-
-          <button
-            type="button"
-            className="google-login-button"
-            onClick={handleGoogleAuth}
-          >
-            <span className="google-g">G</span>
-            {isSignup ? "Sign up with Google" : "Continue with Google"}
-            <ArrowUpRight size={16} />
-          </button>
-
-          <div className="auth-divider">
-            <span />
-            <small>OR CONTINUE WITH EMAIL</small>
-            <span />
-          </div>
 
           <form className="auth-form" onSubmit={handleSubmit}>
             <div className="auth-field">
@@ -235,33 +207,25 @@ function LoginPage() {
               </p>
             )}
 
-            {notice && (
-              <p className="login-notice" role="status">
-                {notice}
-              </p>
-            )}
-
             <button
-                type="submit"
-                className="auth-submit-button"
-                disabled={isSubmitting}
-                >
-                {isSubmitting
-                    ? "Please wait..."
-                    : isSignup
-                    ? "Create account"
-                    : "Sign in"}
+              type="submit"
+              className="auth-submit-button"
+              disabled={isSubmitting}
+            >
+              {isSubmitting
+                ? "Please wait..."
+                : isSignup
+                  ? "Create account"
+                  : "Sign in"}
 
-                {!isSubmitting && <ArrowUpRight size={16} />}
-                </button>
+              {!isSubmitting && <ArrowUpRight size={16} />}
+            </button>
           </form>
 
           <p className="auth-switch">
             {isSignup
               ? "Already have an account?"
-              : "New to Async Market Intelligence?"}
-
-            {" "}
+              : "New to MarketLens AI?"}{" "}
 
             <Link to={isSignup ? "/login" : "/signup"}>
               {isSignup ? "Sign in" : "Create an account"}
@@ -275,7 +239,7 @@ function LoginPage() {
         </div>
 
         <footer className="login-footer">
-          © 2026 Async Market Intelligence
+          © 2026 MarketLens AI
         </footer>
       </section>
 

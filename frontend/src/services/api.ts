@@ -56,7 +56,13 @@ export async function apiRequest<T>(
   const method = requestOptions.method ?? "GET";
   const requestHeaders = new Headers(headers);
 
-  if (body !== undefined) {
+  const isFormData =
+    typeof FormData !== "undefined" && body instanceof FormData;
+
+  if (isFormData) {
+    // The browser must set the multipart boundary itself.
+    requestHeaders.delete("Content-Type");
+  } else if (body !== undefined) {
     requestHeaders.set("Content-Type", "application/json");
   }
 
@@ -70,7 +76,12 @@ export async function apiRequest<T>(
     ...requestOptions,
     method,
     headers: requestHeaders,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body:
+      body === undefined
+        ? undefined
+        : isFormData
+          ? body
+          : JSON.stringify(body),
     credentials: "include",
   });
 
@@ -102,6 +113,7 @@ export interface AuthUser {
   display_name: string;
   email_verified: boolean;
   created_at: string;
+  avatar_data_url?: string | null;
 }
 
 export interface AuthResponse {
@@ -124,6 +136,11 @@ export const authApi = {
       body: { email, password },
     }),
 
+  updateProfile: (payload: { display_name: string; email: string; avatar_data_url?: string | null }) =>
+    apiRequest<AuthUser>("/auth/profile", {
+      method: "PATCH",
+      body: payload,
+    }),
   logout: () =>
     apiRequest<{ message: string }>("/auth/logout", {
       method: "POST",

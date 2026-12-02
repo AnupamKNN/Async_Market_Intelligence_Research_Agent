@@ -1,0 +1,18 @@
+digraph MarketLensSystem {
+  graph [rankdir=LR, bgcolor="#FFFFFF", pad="0.32", nodesep="0.72", ranksep="0.92", splines=polyline,
+         fontname="Arial", fontsize=22, fontcolor="#12263A", labelloc="t", labeljust="l",
+         label=<<B>MARKETLENS AI | PRODUCT &amp; SYSTEM ARCHITECTURE</B><BR/><FONT POINT-SIZE="12" COLOR="#52657A">The five main building blocks and how they communicate</FONT>>];
+  node [shape=box, style="rounded,filled", fontname="Arial", fontsize=12, margin="0.22,0.18", penwidth=1.5, color="#C8D4E2", fontcolor="#12263A"];
+  edge [fontname="Arial", fontsize=10, color="#75869B", fontcolor="#52657A", penwidth=1.4, arrowsize=0.78];
+
+  ui [label=<<B>React + TypeScript UI</B><BR/><FONT POINT-SIZE="10">Workspace · uploads<BR/>Research reports · dashboards</FONT>>, fillcolor="#EAF2FF", color="#6E98D4"];
+  api [label=<<B>FastAPI application</B><BR/><FONT POINT-SIZE="10">Authentication · REST APIs<BR/>Uploads · dashboards · SSE</FONT>>, fillcolor="#EAF2FF", color="#6E98D4"];
+  platform [label=<<B>Supporting infrastructure</B><BR/><FONT POINT-SIZE="10">PostgreSQL — application state and results<BR/>Redis Streams — jobs and progress events<BR/>Local files — datasets and reference images</FONT>>, fillcolor="#F0F4F8", color="#9AAABD"];
+  worker [label=<<B>Research worker</B><BR/><FONT POINT-SIZE="10">LangGraph workflow + FastMCP tools<BR/>Analytics · report and dashboard generation</FONT>>, fillcolor="#F1ECFF", color="#9884D8"];
+  services [label=<<B>External services</B><BR/><FONT POINT-SIZE="10">Ollama · Groq · OpenAI<BR/>FRED · GNews · optional Portkey</FONT>>, fillcolor="#FFF4E2", color="#D9A34C"];
+
+  ui -> api [label="REST · uploads · SSE"];
+  api -> platform [label="state · job submission"];
+  platform -> worker [dir=both, label="jobs · data · results · events"];
+  worker -> services [label="model and research calls"];
+}

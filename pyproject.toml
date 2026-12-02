@@ -25,6 +25,9 @@ dependencies = [
     "pydantic-settings>=2.16.2",
     "python-dotenv>=1.2.4",
     "redis[hiredis]>=8.1,<9",
+    "openpyxl>=3.1.5",
+    "python-multipart>=0.0.20",
+    "pillow>=13.0.0",
 ]
 
 [project.scripts]
@@ -38,7 +41,6 @@ build-backend = "uv_build"
 data = [
     "asyncpg>=0.32.0",
     "numpy>=2.5.4",
-    "openpyxl>=3.1.5",
     "pandas>=3.1.1",
     "ucimlrepo>=0.0.7",
 ]
@@ -46,16 +48,15 @@ deep-learning = [
     "torch>=2.14.1,<2.15",
 ]
 dev = [
-    "ipykernel>=7.4.0",
-    "matplotlib>=3.11.2",
-    "notebook>=7.6.4",
-    "optuna>=5.0.0",
     "pytest>=9.2.0",
     "pytest-asyncio>=1.4.1.post1",
     "ruff>=0.17.3",
 ]
-mcp = [
-    "fastmcp>=4.1.6",
+research-notebooks = [
+    "ipykernel>=7.4.0",
+    "matplotlib>=3.11.2",
+    "notebook>=7.6.4",
+    "optuna>=5.0.0",
 ]
 ml = [
     "scikit-learn>=1.9.1",
@@ -66,7 +67,7 @@ ml = [
 # ==========================================
 
 [tool.uv]
-default-groups = "all"
+default-groups = ["dev", "data", "ml"]
 
 [tool.uv.sources]
 torch = [
@@ -86,6 +87,7 @@ explicit = true
 line-length = 100
 target-version = "py313"
 src = ["src", "tests"]
+extend-exclude = ["*.ipynb"]
 
 [tool.ruff.lint]
 select = [

@@ -9,6 +9,7 @@ class ResearchState(TypedDict, total=False):
 
     # User input
     question: str
+    task_mode: str
     requested_sources: list[str]
     start_date: str | None
     end_date: str | None
@@ -16,6 +17,7 @@ class ResearchState(TypedDict, total=False):
     news_query: str | None
     max_articles: int
     product_limit: int
+    conversation_memory: list[dict[str, str]]
 
     # Research planning
     retrieval_mode: str
@@ -43,6 +45,14 @@ class ResearchState(TypedDict, total=False):
     evidence_grade: dict[str, Any]
     research_quality: dict[str, Any]
     quantitative_analysis: dict[str, Any]
+
+    # Uploaded dataset analytics
+    uploaded_dataset_analytics_plan: dict[str, Any]
+    uploaded_dataset_analytics: dict[str, Any]
+    uploaded_dataset_analytics_status: str
+
+    # Dashboard design context
+    dashboard_design_spec: dict[str, Any]
 
     # Agent outputs
     collector_findings: dict[str, Any]

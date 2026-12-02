@@ -99,10 +99,38 @@ class Settings(BaseSettings):
         validation_alias="SEMANTIC_CACHE_NAME",
     )
 
-    # Portkey AI Gateway
+    # LLM gateway policy
+    llm_request_timeout_seconds: int = Field(
+        default=120, ge=10, le=600, validation_alias="LLM_REQUEST_TIMEOUT_SECONDS"
+    )
+    llm_max_retries: int = Field(
+        default=2, ge=0, le=5, validation_alias="LLM_MAX_RETRIES"
+    )
+
+    # Optional self-hosted Portkey AI Gateway. When enabled, the signed-in
+    # user's provider key is forwarded as the upstream Authorization key.
+    portkey_enabled: bool = Field(default=False, validation_alias="PORTKEY_ENABLED")
     portkey_base_url: str = Field(
         default="http://127.0.0.1:8787/v1",
         validation_alias="PORTKEY_BASE_URL",
+    )
+    portkey_config_id: str | None = Field(
+        default=None, max_length=200, validation_alias="PORTKEY_CONFIG_ID"
+    )
+
+    # LangSmith tracing. These values are loaded from .env and explicitly
+    # exported for LangChain's automatic tracing integration at runtime.
+    langsmith_tracing: bool = Field(default=False, validation_alias="LANGSMITH_TRACING")
+    langsmith_api_key: SecretStr | None = Field(
+        default=None, validation_alias="LANGSMITH_API_KEY"
+    )
+    langsmith_endpoint: str = Field(
+        default="https://api.smith.langchain.com",
+        validation_alias="LANGSMITH_ENDPOINT",
+    )
+    langsmith_project: str = Field(
+        default="async-market-intelligence",
+        validation_alias="LANGSMITH_PROJECT",
     )
 
     # Groq
@@ -124,7 +152,7 @@ class Settings(BaseSettings):
     )
 
     supervisor_llm_model: str = Field(
-        default="openai/gpt-oss-20b",
+        default="qwen/qwen3.8-27b",
         min_length=1,
         validation_alias="SUPERVISOR_LLM_MODEL",
     )
@@ -142,8 +170,46 @@ class Settings(BaseSettings):
     )
 
     collector_llm_model: str = Field(
-        default="openai/gpt-oss-20b",
+        default="qwen/qwen3.8-27b",
         validation_alias="COLLECTOR_LLM_MODEL",
+    )
+
+    # Reference-image vision model
+    reference_vision_llm_provider: Literal[
+        "ollama",
+        "groq",
+        "openai",
+    ] = Field(
+        default="groq",
+        validation_alias="REFERENCE_VISION_LLM_PROVIDER",
+    )
+
+    reference_vision_llm_model: str = Field(
+        default="qwen/qwen3.8-27b",
+        min_length=1,
+        validation_alias="REFERENCE_VISION_LLM_MODEL",
+    )
+
+    reference_vision_llm_temperature: float = Field(
+        default=0.0,
+        ge=0.0,
+        le=2.0,
+        validation_alias="REFERENCE_VISION_LLM_TEMPERATURE",
+    )
+
+    reference_vision_llm_max_completion_tokens: int = Field(
+        default=4096,
+        ge=1,
+        validation_alias="REFERENCE_VISION_LLM_MAX_COMPLETION_TOKENS",
+    )
+
+    # Ollama's context window includes both the image/prompt and generated
+    # structured JSON. Keep this separate from num_predict (output budget).
+    reference_vision_llm_context_length: int = Field(
+        default=8192,
+        ge=2048,
+        le=32768,
+        validation_alias="REFERENCE_VISION_LLM_CONTEXT_LENGTH",
     )
 
     # Authentication
@@ -159,10 +225,64 @@ class Settings(BaseSettings):
         validation_alias="AUTH_COOKIE_SECURE",
     )
 
+    user_settings_encryption_key: SecretStr | None = Field(
+        default=None,
+        validation_alias="USER_SETTINGS_ENCRYPTION_KEY",
+    )
+
+    user_settings_key_path: Path = Field(
+        default=PROJECT_ROOT / "data" / ".secrets" / "user-settings.key",
+        validation_alias="USER_SETTINGS_KEY_PATH",
+    )
+
     frontend_origins: list[str] = Field(
         default_factory=lambda: [
             "http://localhost:5173",
             "http://127.0.0.1:5173",
         ],
         validation_alias="FRONTEND_ORIGINS",
+    )
+
+    # User-uploaded datasets
+    dataset_storage_dir: Path = Field(
+        default=PROJECT_ROOT / "data" / "uploads",
+        validation_alias="DATASET_STORAGE_DIR",
+    )
+
+    dataset_max_upload_bytes: int = Field(
+        default=50 * 1024 * 1024,
+        ge=1,
+        validation_alias="DATASET_MAX_UPLOAD_BYTES",
+    )
+
+        # User-uploaded reference images
+    reference_image_storage_dir: Path = Field(
+        default=PROJECT_ROOT / "data" / "reference_images",
+        validation_alias="REFERENCE_IMAGE_STORAGE_DIR",
+    )
+
+    reference_image_max_upload_bytes: int = Field(
+        default=10 * 1024 * 1024,
+        ge=1,
+        validation_alias="REFERENCE_IMAGE_MAX_UPLOAD_BYTES",
+    )
+
+    reference_image_max_pixels: int = Field(
+        default=40_000_000,
+        ge=1,
+        validation_alias="REFERENCE_IMAGE_MAX_PIXELS",
+    )
+
+    reference_image_max_per_request: int = Field(
+        default=5,
+        ge=1,
+        le=10,
+        validation_alias="REFERENCE_IMAGE_MAX_PER_REQUEST",
+    )
+
+    # Analytics execution limits
+    analytics_max_result_rows: int = Field(
+        default=10_000,
+        ge=1,
+        validation_alias="ANALYTICS_MAX_RESULT_ROWS",
     )

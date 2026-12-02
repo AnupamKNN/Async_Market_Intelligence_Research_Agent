@@ -1,10 +1,14 @@
 """Email/password authentication API endpoints."""
 
 import asyncio
+import base64
+import binascii
+import io
 from uuid import uuid4
 
 import asyncpg
 from fastapi import APIRouter, HTTPException, Request, Response, status
+from PIL import Image, UnidentifiedImageError
 from redis.exceptions import RedisError
 
 from market_intelligence.core.config import Settings
@@ -15,12 +19,14 @@ from market_intelligence.db.repositories.auth import (
     get_user_by_email,
     revoke_user_session,
     update_session_csrf,
+    update_user_profile,
 )
 from market_intelligence.schemas.auth import (
     AuthMessageResponse,
     AuthResponse,
     AuthUserResponse,
     LoginRequest,
+    ProfileUpdateRequest,
     RegisterRequest,
 )
 from market_intelligence.services.auth_security import (
@@ -54,6 +60,7 @@ def _user_response(row: asyncpg.Record) -> AuthUserResponse:
         display_name=row["display_name"],
         email_verified=row["email_verified_at"] is not None,
         created_at=(row["created_at"] if "created_at" in row else row["user_created_at"]),
+        avatar_data_url=row["avatar_data_url"] if "avatar_data_url" in row else None,
     )
 
 
@@ -370,3 +377,71 @@ async def logout(
     _clear_auth_cookies(response, _settings(request))
 
     return AuthMessageResponse(message="Successfully signed out.")
+
+
+@router.patch("/profile", response_model=AuthUserResponse)
+async def update_profile(
+    payload: ProfileUpdateRequest,
+    request: Request,
+) -> AuthUserResponse:
+    """Update profile name, email and optional avatar for the current user."""
+
+    session = await _require_session(request)
+    _validate_csrf(request, session)
+
+    display_name = payload.display_name.strip()
+    email = str(payload.email).strip().lower()
+    if not display_name:
+        raise HTTPException(status_code=422, detail="Name cannot be empty.")
+
+    avatar = payload.avatar_data_url
+    if avatar is not None:
+        try:
+            header, encoded = avatar.split(",", 1)
+            media_type = header.removeprefix("data:").split(";", 1)[0]
+            if media_type not in {"image/png", "image/jpeg", "image/webp"}:
+                raise ValueError("Unsupported avatar format.")
+            image_bytes = base64.b64decode(encoded, validate=True)
+            if not image_bytes or len(image_bytes) > 512 * 1024:
+                raise ValueError("Avatar must be smaller than 512 KB.")
+            expected_format = {
+                "image/png": "PNG",
+                "image/jpeg": "JPEG",
+                "image/webp": "WEBP",
+            }[media_type]
+            with Image.open(io.BytesIO(image_bytes)) as image:
+                if image.format != expected_format:
+                    raise ValueError("Image content does not match its media type.")
+                if image.width > 4096 or image.height > 4096:
+                    raise ValueError("Avatar dimensions must not exceed 4096 pixels.")
+                image.verify()
+        except (
+            ValueError,
+            binascii.Error,
+            OSError,
+            Image.DecompressionBombError,
+            UnidentifiedImageError,
+        ) as exc:
+            raise HTTPException(
+                status_code=422,
+                detail="Upload a valid PNG, JPEG or WebP profile image smaller than 512 KB.",
+            ) from exc
+
+    try:
+        row = await update_user_profile(
+            _pool(request),
+            session["user_id"],
+            display_name=display_name,
+            email=email,
+            avatar_data_url=avatar,
+            update_avatar="avatar_data_url" in payload.model_fields_set,
+        )
+    except asyncpg.UniqueViolationError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An account with this email already exists.",
+        ) from exc
+
+    if row is None:
+        raise HTTPException(status_code=404, detail="User account was not found.")
+    return _user_response(row)

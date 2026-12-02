@@ -1,4 +1,9 @@
-"""Redis-backed semantic caching for LLM responses."""
+"""Legacy global semantic cache factory.
+
+Do not activate this as a process-global LangChain cache for user research:
+semantic matches can cross user/dataset boundaries. The worker now uses
+ScopedToolCache for deterministic retrieval results instead.
+"""
 
 from urllib.parse import quote
 

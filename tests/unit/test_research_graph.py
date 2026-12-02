@@ -3,6 +3,7 @@
 import pytest
 
 from market_intelligence.orchestration.graph import (
+    _build_default_news_query,
     _parse_tool_output,
     _plan_research,
 )
@@ -133,3 +134,46 @@ def test_parse_tool_output_rejects_invalid_json():
 def test_parse_tool_output_rejects_unexpected_types():
     with pytest.raises(TypeError, match="Unexpected MCP tool result type"):
         _parse_tool_output(123)
+
+@pytest.mark.parametrize(
+    ("series_id", "expected"),
+    [
+        ("UNRATE", "unemployment"),
+        ("CPIAUCSL", "inflation"),
+        ("GDP", "GDP"),
+        ("FEDFUNDS", '"interest rates"'),
+        ("DGS10", '"Treasury yields"'),
+        ("RSAFS", '"retail sales"'),
+    ],
+)
+def test_default_news_query_maps_fred_series(series_id, expected):
+    assert _build_default_news_query("irrelevant question", [series_id]) == expected
+
+
+def test_default_news_query_deduplicates_topics():
+    query = _build_default_news_query(
+        "Analyze economic indicators",
+        ["UNRATE", "CPIAUCSL", "UNRATE", "DGS10", "CPIAUCSL"],
+    )
+
+    assert query == 'unemployment OR inflation OR "Treasury yields"'
+
+
+def test_default_news_query_uses_question_when_series_are_unknown():
+    query = _build_default_news_query(
+        "What are the latest trends in renewable energy markets today?",
+        ["UNKNOWN"],
+    )
+
+    assert query == "trends renewable energy markets"
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        "",
+        "What are the latest today?",
+    ],
+)
+def test_default_news_query_falls_back_for_empty_search_terms(question):
+    assert _build_default_news_query(question, []) == "business markets"

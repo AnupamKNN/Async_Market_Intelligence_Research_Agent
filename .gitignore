@@ -139,3 +139,4 @@ data/external/*
 test.txt
 auth-cookies.txt
 login-cookies.txt
+*:Zone.Identifier

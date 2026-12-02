@@ -8,19 +8,35 @@ import re
 from collections.abc import Sequence
 from datetime import date, timedelta
 from decimal import Decimal
+from html import escape as html_escape
 from typing import Any
 
 from langchain_core.tools import StructuredTool
-from langgraph.graph import START, StateGraph
+from langgraph.graph import END, START, StateGraph
 
+from market_intelligence.cache.scoped_tools import ScopedToolCache
 from market_intelligence.core.config import Settings
 from market_intelligence.orchestration.analyst import create_analyst_node
 from market_intelligence.orchestration.collector import create_collector_node
+from market_intelligence.orchestration.dataset_analytics_planner import (
+    create_dataset_analytics_planner_node,
+)
 from market_intelligence.orchestration.state import ResearchState
-from market_intelligence.orchestration.supervisor import create_supervisor_node
+from market_intelligence.orchestration.supervisor import (
+    create_supervisor_node,
+    normalize_news_query,
+)
+from market_intelligence.schemas.dataset_analytics import DatasetAnalyticsPlan
+from market_intelligence.services.agent_guardrails import validate_mcp_tool_registry
 from market_intelligence.services.crag import (
     assess_crag_quality,
     build_corrective_news_query,
+)
+from market_intelligence.services.dataset_analytics_context import (
+    UploadedDatasetContext,
+)
+from market_intelligence.services.dataset_analytics_executor import (
+    execute_dataset_analytics,
 )
 from market_intelligence.services.evidence_normalizer import (
     normalize_fred_response,
@@ -31,6 +47,7 @@ from market_intelligence.services.research_quality import (
     grade_evidence_records,
     infer_target_geography,
 )
+from market_intelligence.services.research_report import build_human_readable_report
 
 REQUIRED_TOOLS = {
     "analytics__database_health",
@@ -362,18 +379,22 @@ def _plan_research(state: ResearchState) -> dict[str, Any]:
         include_external = "external" in requested_sources
 
     else:
-        include_internal = _contains_any(
-            normalized_question,
-            INTERNAL_TERMS,
-        )
-        include_external = _contains_any(
-            normalized_question,
-            EXTERNAL_TERMS,
-        )
-
-        # Default to internal analytics when the question is ambiguous.
-        if not include_internal and not include_external:
+        if state.get("task_mode") == "dashboard":
             include_internal = True
+            include_external = False
+        else:
+            include_internal = _contains_any(
+                normalized_question,
+                INTERNAL_TERMS,
+            )
+            include_external = _contains_any(
+                normalized_question,
+                EXTERNAL_TERMS,
+            )
+
+            # Default to internal analytics when the question is ambiguous.
+            if not include_internal and not include_external:
+                include_internal = True
 
     explicit_series = state.get("fred_series_ids", [])
     planned_fred_series = (
@@ -413,10 +434,28 @@ def _plan_research(state: ResearchState) -> dict[str, Any]:
     }
 
 
+def _escape_markdown_table_cell(value: Any) -> str:
+    """Escape untrusted values before inserting them into Markdown tables."""
+
+    if value is None:
+        return "N/A"
+
+    text = str(value)
+    text = text.replace("\\", "\\\\").replace("|", "\\|")
+    text = " ".join(text.splitlines())
+    text = html_escape(text, quote=False)
+
+    return re.sub(r"([*_`~\[\]])", r"\\\1", text)
+
+
 def build_research_graph(
     tools: Sequence[StructuredTool],
     *,
     settings: Settings | None = None,
+    uploaded_dataset_context: UploadedDatasetContext | None = None,
+    redis_client: Any | None = None,
+    cache_user_id: str | None = None,
+    cache_dataset_id: str | None = None,
 ):
     """Build and compile the market intelligence LangGraph workflow.
 
@@ -424,11 +463,34 @@ def build_research_graph(
     Keep the MCPToolBridge context open while invoking this graph.
     """
 
-    tool_map = {tool.name: tool for tool in tools}
+    tool_map = validate_mcp_tool_registry(tools)
     missing_tools = REQUIRED_TOOLS - set(tool_map)
 
     if missing_tools:
         raise ValueError(f"Required MCP tools are missing: {sorted(missing_tools)}")
+
+    scoped_tool_cache = ScopedToolCache(
+        redis_client, user_id=cache_user_id, dataset_id=cache_dataset_id
+    )
+
+    async def invoke_tool(
+        tool_name: str, arguments: dict[str, Any],
+    ) -> Any:
+        """Invoke a whitelisted MCP tool through the user-scoped cache."""
+
+        tool = tool_map[tool_name]
+        return await scoped_tool_cache.invoke(tool_name, tool, arguments)
+
+    if uploaded_dataset_context is not None:
+        if settings is None:
+            raise ValueError("Settings are required when an uploaded dataset is provided.")
+
+        dataset_analytics_planner = create_dataset_analytics_planner_node(
+            settings,
+            uploaded_dataset_context,
+        )
+    else:
+        dataset_analytics_planner = None
 
     # ---------------------------------------------------------------
     # Node 0: Dataset temporal context
@@ -449,7 +511,7 @@ def build_research_graph(
         overview: dict[str, Any] = {}
 
         try:
-            raw = await tool_map["analytics__get_dataset_overview"].ainvoke({})
+            raw = await invoke_tool("analytics__get_dataset_overview", {})
             result = _parse_tool_output(raw)
 
             if not isinstance(result, dict):
@@ -517,12 +579,13 @@ def build_research_graph(
             "end_date": state["effective_end_date"],
         }
 
-        product_limit = state.get("product_limit", 5)
+        product_limit = state.get("product_limit", 10)
+        max_product_limit = settings.analytics_max_result_rows
 
-        if not 1 <= product_limit <= 50:
+        if not 1 <= product_limit <= max_product_limit:
             return {
                 "internal_data": internal_data,
-                "errors": ["product_limit must be between 1 and 50."],
+                "errors": [f"product_limit must be between 1 and {max_product_limit}."],
             }
 
         requests = {
@@ -549,7 +612,7 @@ def build_research_graph(
             arguments: dict[str, Any],
         ) -> tuple[str, Any]:
             try:
-                raw_result = await tool.ainvoke(arguments)
+                raw_result = await scoped_tool_cache.invoke(name, tool, arguments)
                 return name, _parse_tool_output(raw_result)
             except Exception as exc:
                 return name, exc
@@ -603,11 +666,21 @@ def build_research_graph(
                 "units": "lin",
             }
 
-            raw = await tool_map["research__get_fred_series_observations"].ainvoke(arguments)
+            raw = await invoke_tool("research__get_fred_series_observations", arguments)
 
             return _parse_tool_output(raw)
 
         async def fetch_news(query: str) -> dict[str, Any]:
+            query = normalize_news_query(query)
+            if query is None:
+                raise ValueError(
+                    "GNews retrieval skipped because no valid search query was supplied."
+                )
+
+            print(
+                f"[EXTERNAL] GNews query={query!r} | length={len(query)}",
+                flush=True,
+            )
             arguments = {
                 "query": query[:200],
                 "lang": "en",
@@ -618,7 +691,7 @@ def build_research_graph(
                 "sort_by": "publishedAt",
             }
 
-            raw = await tool_map["research__search_market_news"].ainvoke(arguments)
+            raw = await invoke_tool("research__search_market_news", arguments)
 
             return _parse_tool_output(raw)
 
@@ -762,6 +835,9 @@ def build_research_graph(
             target_geography=state.get("target_geography"),
         )
 
+        if not state.get("include_external", False):
+            quality["status"] = "not_requested"
+
         providers = sorted({item.get("provider") for item in records if item.get("provider")})
 
         evidence_grade = {
@@ -835,7 +911,7 @@ def build_research_graph(
     ) -> dict[str, Any]:
         """Retrieve additional news using the corrected CRAG query."""
 
-        query = state.get("crag_corrected_news_query", "")
+        query = normalize_news_query(state.get("crag_corrected_news_query", ""))
         attempt = state.get("crag_attempts", 0) + 1
 
         if not query:
@@ -856,7 +932,7 @@ def build_research_graph(
                 "sort_by": "publishedAt",
             }
 
-            raw = await tool_map["research__search_market_news"].ainvoke(arguments)
+            raw = await invoke_tool("research__search_market_news", arguments)
 
             parsed = _parse_tool_output(raw)
             bundle = normalize_gnews_response(parsed)
@@ -919,391 +995,64 @@ def build_research_graph(
         }
 
     # ---------------------------------------------------------------
+    # Node 7: Uploaded dataset analytics
+    # ---------------------------------------------------------------
+
+    async def uploaded_dataset_analytics(
+        state: ResearchState,
+    ) -> dict[str, Any]:
+        """Plan, validate and execute analytics on an uploaded dataset."""
+
+        if (
+            uploaded_dataset_context is None
+            or dataset_analytics_planner is None
+            or settings is None
+        ):
+            raise RuntimeError("Uploaded dataset analytics context is unavailable.")
+
+        # Only sanitized dataset metadata is exposed to the planner.
+        planner_result = await dataset_analytics_planner(state)
+
+        plan = DatasetAnalyticsPlan.model_validate(
+            planner_result["uploaded_dataset_analytics_plan"]
+        )
+
+        # Run file processing outside the asyncio event loop.
+        analytics_result = await asyncio.to_thread(
+            execute_dataset_analytics,
+            uploaded_dataset_context.file_path,
+            uploaded_dataset_context.file_format,
+            plan,
+            uploaded_dataset_context.columns,
+            max_groups=settings.analytics_max_result_rows,
+        )
+
+        return {
+            **planner_result,
+            "uploaded_dataset_analytics": analytics_result,
+            "uploaded_dataset_analytics_status": "completed",
+        }
+
+    # ---------------------------------------------------------------
     # Node 7: Research synthesis
     # ---------------------------------------------------------------
 
     def synthesize_report(
         state: ResearchState,
     ) -> dict[str, Any]:
-        """Create a traceable deterministic research report."""
+        """Create a readable, evidence-grounded report for the conversation."""
 
-        question = state.get("question", "")
-        internal = state.get("internal_data", {})
-        evidence = state.get("external_evidence", [])
-        grade = state.get("evidence_grade", {})
-        analysis = state.get("quantitative_analysis", {})
-
-        sections = [
-            "# Market Intelligence Research Report",
-            "",
-            f"**Research question:** {question}",
-            f"**Retrieval mode:** {state.get('retrieval_mode', 'unknown')}",
-            "",
-            "## 1. Internal analytics",
-            "",
-        ]
-
-        overview = internal.get("dataset_overview")
-
-        if overview:
-            sections.extend(
-                [
-                    f"- Transaction records: {overview['total_records']:,}",
-                    f"- Unique invoices: {overview['unique_invoices']:,}",
-                    f"- Unique products: {overview['unique_products']:,}",
-                    f"- Unique customers: {overview['unique_customers']:,}",
-                    f"- Countries: {overview['unique_countries']:,}",
-                    (
-                        f"- Dataset coverage: "
-                        f"{overview['first_transaction']} to "
-                        f"{overview['last_transaction']}"
-                    ),
-                ]
-            )
-
-        sales = internal.get("sales_summary")
-
-        if sales:
-            sections.extend(
-                [
-                    "",
-                    "### Transaction value",
-                    "",
-                    f"- Positive line value: {sales['positive_line_value']}",
-                    (f"- Negative adjustments: {sales['negative_adjustment_value']}"),
-                    f"- Net line value: {sales['net_line_value']}",
-                    (f"- Transaction lines: {sales['transaction_lines']:,}"),
-                ]
-            )
-
-        products = internal.get("top_products", [])
-
-        if isinstance(products, dict) and set(products) == {"result"}:
-            products = products["result"]
-
-        if not isinstance(products, list):
-            products = []
-
-        products = [product for product in products if isinstance(product, dict)]
-
-        if products:
-            sections.extend(
-                [
-                    "",
-                    "### Top products by net line value",
-                    "",
-                    "| Stock code | Product | Net line value | Positive sales contribution |"
-                    "|---|---|---:|---:|",
-                ]
-            )
-
-            for product in products:
-                description = product.get("description") or "Description unavailable"
-                description = description.replace("|", "\\|")
-                share = product.get("positive_line_value_share_pct")
-
-                sections.append(
-                    f"| {product['stock_code']} | {description} "
-                    f"| {product['net_line_value']} "
-                    f"| {f'{share}%' if share is not None else 'N/A'} |"
-                )
-
-                monthly = internal.get("monthly_sales_analysis", {})
-
-        if monthly:
-            trend = monthly.get("monthly_trend", [])
-
-            if trend:
-                sections.extend(
-                    [
-                        "",
-                        "### Monthly sales trends",
-                        "",
-                        "| Month | Net line value | MoM change | YoY change | Completeness |",
-                        "|---|---:|---:|---:|---|",
-                    ]
-                )
-
-                for item in trend:
-                    mom = (
-                        f"{item['mom_change_pct']}%"
-                        if item.get("mom_change_pct") is not None
-                        else "N/A"
-                    )
-                    yoy = (
-                        f"{item['yoy_change_pct']}%"
-                        if item.get("yoy_change_pct") is not None
-                        else "N/A"
-                    )
-                    completeness = "Complete" if item["is_complete_month"] else "Partial"
-
-                    sections.append(
-                        f"| {item['month_label']} "
-                        f"| {item['net_line_value']} "
-                        f"| {mom} | {yoy} | {completeness} |"
-                    )
-
-            seasonality = monthly.get("seasonality", [])
-
-            if seasonality:
-                sections.extend(
-                    [
-                        "",
-                        "### Seasonal sales patterns",
-                        "",
-                        "| Calendar month | Average net line value | Seasonal index | Observations |",
-                        "|---|---:|---:|---:|",
-                    ]
-                )
-
-                for item in seasonality:
-                    index = (
-                        f"{item['seasonal_index_pct']}%"
-                        if item.get("seasonal_index_pct") is not None
-                        else "N/A"
-                    )
-
-                    sections.append(
-                        f"| {item['calendar_month']} "
-                        f"| {item['average_net_line_value']} "
-                        f"| {index} "
-                        f"| {item['months_observed']} |"
-                    )
-
-            anomaly = monthly.get("anomaly_analysis", {})
-            anomalies = anomaly.get("anomalies", [])
-
-            sections.extend(
-                [
-                    "",
-                    "### Monthly sales anomaly detection",
-                    "",
-                    f"- Method: {anomaly.get('method') or 'Not evaluated'}",
-                    f"- Months evaluated: {anomaly.get('months_evaluated', 0)}",
-                ]
-            )
-
-            if anomalies:
-                sections.extend(
-                    [
-                        "",
-                        "| Month | Net line value | Direction | Modified Z-score |",
-                        "|---|---:|---|---:|",
-                    ]
-                )
-
-                for item in anomalies:
-                    score = (
-                        item["modified_z_score"]
-                        if item.get("modified_z_score") is not None
-                        else "IQR threshold"
-                    )
-
-                    sections.append(
-                        f"| {item['month_label']} "
-                        f"| {item['net_line_value']} "
-                        f"| {item['direction']} | {score} |"
-                    )
-            else:
-                sections.append(
-                    "- No monthly outliers were flagged, or there was "
-                    "insufficient history to evaluate them."
-                )
-
-            for limitation in monthly.get("limitations", []):
-                sections.append(f"- Limitation: {limitation}")
-
-        if not internal:
-            sections.append("No internal analytics were requested or retrieved.")
-
-        sections.extend(
-            [
-                "",
-                "## 2. External research",
-                "",
-            ]
+        dataset_name = (
+            uploaded_dataset_context.dataset_name
+            if uploaded_dataset_context is not None
+            else None
         )
-
-        if evidence:
-            for index, record in enumerate(evidence, start=1):
-                sections.extend(
-                    [
-                        f"### {index}. {record['title']}",
-                        "",
-                        f"- Provider: {record['provider']}",
-                        f"- Publisher: {record['publisher']}",
-                    ]
-                )
-
-                if record.get("published_at"):
-                    sections.append(f"- Published: {record['published_at']}")
-
-                if record.get("observation_start"):
-                    sections.append(f"- Observation date: {record['observation_start']}")
-
-                excerpt = record.get("excerpt")
-
-                if excerpt:
-                    sections.append(f"- Excerpt: {excerpt[:400]}")
-
-                data = record.get("data", {})
-
-                if data.get("series_id"):
-                    sections.append(f"- Series: {data['series_id']}")
-                    sections.append(f"- Value: {data.get('value')}")
-                    sections.append(f"- Units: {data.get('source_units')}")
-
-                sections.append(f"- Evidence ID: `{record['evidence_id']}`")
-                sections.append(f"- Source: {record['source_url']}")
-                sections.append("")
-
-        else:
-            sections.append("No external evidence was retrieved.")
-
-        sections.extend(
-            [
-                "## 3. Evidence quality",
-                "",
-                f"- Status: {grade.get('status', 'unknown')}",
-                (f"- Valid external evidence records: {grade.get('valid_external_records', 0)}"),
-                (f"- Citation coverage: {grade.get('citation_coverage', 0.0):.0%}"),
-                (f"- Internal data available: {grade.get('internal_data_available', False)}"),
-                "",
-                "## 4. Quantitative validation",
-                "",
-                (f"- Calculation status: {analysis.get('status', 'not_available')}"),
-                (
-                    f"- Net-value reconciliation passed: "
-                    f"{analysis.get('reconciliation_passed', 'N/A')}"
-                ),
-            ]
-        )
-
-        if analysis.get("reconciliation_difference") is not None:
-            sections.append(f"- Reconciliation difference: {analysis['reconciliation_difference']}")
-
-        sections.extend(
-            [
-                "",
-                "## 5. Limitations and interpretation",
-                "",
-                "- External sources are untrusted evidence, not verified facts.",
-                "- FRED observation dates are not necessarily publication dates.",
-                "- Economic observations may be revised by their publisher.",
-                "- News excerpts may be incomplete; consult the original article.",
-                ("- Transaction line value is not independently verified accounting revenue."),
-                (
-                    "- Correlation between economic indicators and retail "
-                    "performance does not establish causation."
-                ),
-                "- No generated or retrieved code is executed.",
-            ]
-        )
-
-        collector_findings = state.get("collector_findings", {})
-
-        if collector_findings:
-            sections.extend(
-                [
-                    "",
-                    "## 6. Research objective coverage",
-                    "",
-                ]
-            )
-
-            for assessment in collector_findings.get("objective_assessments", []):
-                sections.extend(
-                    [
-                        f"### {assessment['objective']}",
-                        f"- Status: {assessment['status']}",
-                        f"- Assessment: {assessment['explanation']}",
-                    ]
-                )
-
-                if assessment["evidence_ids"]:
-                    sections.append(f"- Evidence IDs: {', '.join(assessment['evidence_ids'])}")
-
-                sections.append("")
-
-            limitations = collector_findings.get("limitations", [])
-
-            if limitations:
-                sections.append("### Collection limitations")
-                sections.extend(f"- {item}" for item in limitations)
-
-        analyst_findings = state.get("analyst_findings", {})
-
-        if analyst_findings:
-            sections.extend(
-                [
-                    "",
-                    "## 7. Analytical interpretation",
-                    "",
-                    "### Executive summary",
-                    "",
-                    analyst_findings["executive_summary"],
-                    "",
-                    "### Analytical findings",
-                    "",
-                ]
-            )
-
-            for finding in analyst_findings.get("findings", []):
-                sections.extend(
-                    [
-                        f"#### {finding['objective']}",
-                        f"- Status: {finding['status']}",
-                        f"- Finding: {finding['finding']}",
-                        f"- Business implication: {finding['business_implication']}",
-                    ]
-                )
-
-                if finding["supporting_fields"]:
-                    sections.append(
-                        f"- Supporting fields: {', '.join(finding['supporting_fields'])}"
-                    )
-
-                if finding["limitation"]:
-                    sections.append(f"- Limitation: {finding['limitation']}")
-
-                sections.append("")
-
-            recommendations = analyst_findings.get("recommendations", [])
-
-            if recommendations:
-                sections.extend(["### Recommendations", ""])
-                sections.extend(f"- {item}" for item in recommendations)
-
-            limitations = analyst_findings.get("limitations", [])
-
-            if limitations:
-                sections.extend(["", "### Analytical limitations", ""])
-                sections.extend(f"- {item}" for item in limitations)
-
-            sections.extend(
-                [
-                    "",
-                    f"**Analyst confidence:** {analyst_findings['confidence']}",
-                ]
-            )
-
-        errors = state.get("errors", [])
-
-        warning_section = 8 if analyst_findings else 7 if collector_findings else 6
-
-        if errors:
-            sections.extend(
-                [
-                    "",
-                    f"## {warning_section}. Retrieval warnings",
-                    "",
-                ]
-            )
-            sections.extend(f"- {error}" for error in errors)
-
         return {
-            "report": "\n".join(sections),
-            "synthesis_mode": "deterministic",
+            "report": build_human_readable_report(
+                state,
+                dataset_name=dataset_name,
+            ),
+            "synthesis_mode": "human_readable_deterministic",
         }
 
     # ---------------------------------------------------------------
@@ -1334,6 +1083,13 @@ def build_research_graph(
     builder.add_node("retrieve_external", retrieve_external)
     builder.add_node("grade_evidence", grade_evidence)
     builder.add_node("quantitative_analysis", quantitative_analysis)
+
+    if uploaded_dataset_context is not None:
+        builder.add_node(
+            "uploaded_dataset_analytics",
+            uploaded_dataset_analytics,
+        )
+
     builder.add_node("synthesize_report", synthesize_report)
 
     builder.add_edge(START, "plan_research")
@@ -1366,11 +1122,39 @@ def build_research_graph(
         "retrieve_corrective_external",
         "grade_evidence",
     )
+    post_quantitative_node = "quantitative_analysis"
+
+    if uploaded_dataset_context is not None:
+        builder.add_edge(
+            "quantitative_analysis",
+            "uploaded_dataset_analytics",
+        )
+        post_quantitative_node = "uploaded_dataset_analytics"
+
+    def route_after_data_analysis(state: ResearchState) -> str:
+        """Route dashboard requests directly to completion without research agents."""
+
+        if state.get("task_mode") == "dashboard":
+            return "dashboard"
+        return "research"
+
+    research_entry = (
+        "collector"
+        if collector_node is not None and analyst_node is not None
+        else "synthesize_report"
+    )
+
+    builder.add_conditional_edges(
+        post_quantitative_node,
+        route_after_data_analysis,
+        {
+            "dashboard": END,
+            "research": research_entry,
+        },
+    )
+
     if collector_node is not None and analyst_node is not None:
-        builder.add_edge("quantitative_analysis", "collector")
         builder.add_edge("collector", "analyst")
         builder.add_edge("analyst", "synthesize_report")
-    else:
-        builder.add_edge("quantitative_analysis", "synthesize_report")
 
     return builder.compile()
