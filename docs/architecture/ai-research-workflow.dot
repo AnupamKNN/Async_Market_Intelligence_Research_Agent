@@ -1,0 +1,32 @@
+digraph MarketLensWorkflow {
+  graph [rankdir=TB, bgcolor="#FFFFFF", pad="0.28", nodesep="0.42", ranksep="0.60", splines=ortho,
+         fontname="Arial", fontsize=22, fontcolor="#12263A", labelloc="t", labeljust="l",
+         label=<<B>MARKETLENS AI | AI WORKFLOW</B><BR/><FONT POINT-SIZE="12" COLOR="#52657A">One request flows through evidence and deterministic analytics into a report or dashboard</FONT>>];
+  node [shape=box, style="rounded,filled", fontname="Arial", fontsize=12, margin="0.20,0.14", penwidth=1.35, color="#C8D4E2", fontcolor="#12263A"];
+  edge [fontname="Arial", fontsize=10, color="#75869B", fontcolor="#52657A", penwidth=1.25, arrowsize=0.72];
+
+  request [label=<<B>Workspace request</B><BR/><FONT POINT-SIZE="10">Natural-language question + selected task mode</FONT>>, fillcolor="#EAF2FF", color="#6E98D4"];
+  supervisor [label=<<B>Supervisor (LangGraph)</B><BR/><FONT POINT-SIZE="10">Plans the request and selects the required sources</FONT>>, fillcolor="#F1ECFF", color="#9884D8"];
+  internal [label=<<B>Internal analytics</B><BR/><FONT POINT-SIZE="10">Built-in retail data or an optional uploaded dataset</FONT>>, fillcolor="#EAF6EB", color="#80B48A"];
+  external [label=<<B>External research</B><BR/><FONT POINT-SIZE="10">FRED indicators and GNews articles, when selected</FONT>>, fillcolor="#FFF4E2", color="#D9A34C"];
+  evidence [label=<<B>Evidence review</B><BR/><FONT POINT-SIZE="10">Validate sources, relevance and time alignment;<BR/>bounded corrective news search when eligible</FONT>>, fillcolor="#F1ECFF", color="#9884D8"];
+  metrics [label=<<B>Deterministic analytics</B><BR/><FONT POINT-SIZE="10">Calculate and reconcile quantitative results in Python</FONT>>, fillcolor="#E7F7F5", color="#61AAA2"];
+  report [label=<<B>Research report</B><BR/><FONT POINT-SIZE="10">Collector + Analyst · narrative · citations · findings</FONT>>, fillcolor="#EAF2FF", color="#6E98D4"];
+  dashboard [label=<<B>Interactive dashboard</B><BR/><FONT POINT-SIZE="10">Dashboard builder · validation · charts · filters</FONT>>, fillcolor="#EAF6EB", color="#80B48A"];
+
+  request -> supervisor;
+  supervisor -> internal [label="internal data"];
+  supervisor -> external [label="external sources"];
+  {rank=same; internal; external;}
+  internal -> evidence;
+  external -> evidence;
+  evidence -> metrics;
+  metrics -> report [label="research mode"];
+  metrics -> dashboard [label="dashboard mode"];
+  {rank=same; report; dashboard;}
+
+  ref [label=<<B>Optional reference image</B><BR/><FONT POINT-SIZE="10">PNG / JPEG / WebP</FONT>>, fillcolor="#F0F4F8", color="#9AAABD"];
+  analyzer [label=<<B>Visual design analysis</B><BR/><FONT POINT-SIZE="10">Extract palette, layout and typography</FONT>>, fillcolor="#F1ECFF", color="#9884D8"];
+  spec [label=<<B>Dashboard design specification</B><BR/><FONT POINT-SIZE="10">Presentation styling only — never data or KPI values</FONT>>, fillcolor="#F1ECFF", color="#9884D8"];
+  ref -> analyzer -> spec -> dashboard [style=dashed, color="#9884D8", fontcolor="#705EA8", label="style only"];
+}

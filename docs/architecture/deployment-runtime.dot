@@ -1,0 +1,30 @@
+digraph MarketLensDeployment {
+  graph [rankdir=LR, bgcolor="#FFFFFF", pad="0.28", nodesep="0.52", ranksep="0.78", splines=ortho,
+         fontname="Arial", fontsize=22, fontcolor="#12263A", labelloc="t", labeljust="l",
+         label=<<B>MARKETLENS AI | DEPLOYMENT &amp; RUNTIME</B><BR/><FONT POINT-SIZE="12" COLOR="#52657A">Local development process boundaries and the services supplied by Docker Compose</FONT>>];
+  node [shape=box, style="rounded,filled", fontname="Arial", fontsize=12, margin="0.20,0.15", penwidth=1.35, color="#C8D4E2", fontcolor="#12263A"];
+  edge [fontname="Arial", fontsize=10, color="#75869B", fontcolor="#52657A", penwidth=1.25, arrowsize=0.72];
+
+  browser [label=<<B>Browser</B><BR/><FONT POINT-SIZE="10">User session</FONT>>, fillcolor="#EAF2FF", color="#6E98D4"];
+  vite [label=<<B>React / Vite dev server</B><BR/><FONT POINT-SIZE="10">Frontend process · serves the UI</FONT>>, fillcolor="#EAF2FF", color="#6E98D4"];
+  supervisor [label=<<B>scripts/serve.py</B><BR/><FONT POINT-SIZE="10">Starts API and worker<BR/>Coordinates readiness and shutdown</FONT>>, fillcolor="#EAF6EB", color="#80B48A"];
+  api [label=<<B>FastAPI / Uvicorn</B><BR/><FONT POINT-SIZE="10">Separate API child process<BR/>REST · authentication · SSE</FONT>>, fillcolor="#EAF2FF", color="#6E98D4"];
+  worker [label=<<B>Research worker</B><BR/><FONT POINT-SIZE="10">Separate worker child process<BR/>Consumes jobs · runs LangGraph<BR/>Starts FastMCP tools for each job</FONT>>, fillcolor="#F1ECFF", color="#9884D8"];
+  pg [label=<<B>PostgreSQL</B><BR/><FONT POINT-SIZE="10">Docker Compose service<BR/>Persistent application data</FONT>>, fillcolor="#EAF6EB", color="#80B48A"];
+  redis [label=<<B>Redis</B><BR/><FONT POINT-SIZE="10">Docker Compose service<BR/>Job and progress streams</FONT>>, fillcolor="#FFF4E2", color="#D9A34C"];
+  files [label=<<B>Local data directories</B><BR/><FONT POINT-SIZE="10">Uploaded datasets and reference images</FONT>>, fillcolor="#F0F4F8", color="#9AAABD"];
+  integrations [label=<<B>Configured integrations</B><BR/><FONT POINT-SIZE="10">Ollama · Groq · OpenAI<BR/>FRED · GNews<BR/>Optional Portkey / LangSmith</FONT>>, fillcolor="#FFF4E2", color="#D9A34C"];
+
+  browser -> vite [label="loads UI"];
+  vite -> api [label="HTTP / SSE"];
+  supervisor -> api [label="spawns"];
+  supervisor -> worker [label="spawns"];
+  api -> pg [label="application state"];
+  api -> redis [label="reads progress"];
+  worker -> pg [label="jobs and results"];
+  worker -> redis [dir=both, label="consumes jobs / publishes events"];
+  worker -> files [label="reads uploads"];
+  worker -> integrations [label="model / research calls"];
+  {rank=same; api; worker;}
+  {rank=same; pg; redis; files;}
+}

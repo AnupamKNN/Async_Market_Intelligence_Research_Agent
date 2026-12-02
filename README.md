@@ -47,33 +47,33 @@ MarketLens AI is an interactive AI-powered analytics and research application. I
 
 ## How it works
 
-```mermaid
-flowchart TD
-    UI[React workspace] --> API[FastAPI]
-    API --> DB[(PostgreSQL)]
-    API --> OUTBOX[Transactional outbox]
-    OUTBOX --> REDIS[(Redis Streams)]
-    REDIS --> WORKER[Research worker]
-    WORKER --> GRAPH[LangGraph workflow]
-    GRAPH --> SUP[Supervisor]
-    SUP --> RET[Internal analytics / external research]
-    RET --> COL[Collector]
-    COL --> AN[Analyst]
-    AN --> MET[Validated metrics and Plotly specifications]
-    MET --> DB
-    UI --> DASH[Saved dashboard API]
-    DASH --> DB
-```
+### System architecture
 
-### Main user journey
+MarketLens AI is easiest to explain in three small diagrams. Each answers a different question:
 
-1. Register or log in with email and password.
-2. Open the Workspace and upload or select a CSV/XLSX dataset.
-3. Optionally attach or paste a reference image to guide the visual style of the generated dashboard.
-4. Select an available model provider/model and describe the analysis in natural language.
-5. Follow asynchronous progress as the Supervisor plans the work, the Collector gathers and assesses evidence, and the Analyst interprets validated results.
-6. Review the research report, evidence, dataset analysis and interactive visualizations.
-7. Save a dashboard snapshot and access it later from Saved Dashboards.
+1. **Product & system architecture** — how the React UI, FastAPI, PostgreSQL, Redis, research worker, file storage and external services connect.
+2. **AI workflow** — how a request moves through source selection, evidence review and deterministic analytics before producing a research report or dashboard. Reference images influence dashboard styling only.
+3. **Deployment & runtime** — how the frontend, `scripts/serve.py`, API and worker run locally, and how Docker Compose supplies PostgreSQL and Redis.
+
+### 1. Product & system architecture
+
+This overview shows how the React workspace, FastAPI backend, asynchronous research worker, supporting infrastructure and external services fit together.
+
+![MarketLens AI product and system architecture](docs/architecture/system-architecture.svg)
+
+### 2. AI research & dashboard workflow
+
+This diagram follows a request through orchestration, evidence collection and review, deterministic dataset analysis, and report or dashboard generation. Reference images provide visual-design guidance only; they do not become analytical data sources.
+
+![MarketLens AI AI research and dashboard workflow](docs/architecture/ai-research-workflow.svg)
+
+### 3. Deployment & runtime
+
+This view explains how the frontend, `scripts/serve.py`, FastAPI and the research worker run, and how Docker Compose provides PostgreSQL and Redis for a local demonstration.
+
+![MarketLens AI deployment and runtime architecture](docs/architecture/deployment-runtime.svg)
+
+The editable [three-page diagrams.net source](docs/architecture/marketlens-architecture.drawio), [architecture guide](docs/architecture/README.md), and PNG/SVG/Graphviz exports are included in `docs/architecture/`.
 
 ## Technology stack
 
@@ -373,7 +373,7 @@ frontend/
   src/components/       Charts, reports and UI components
   src/services/         Typed API clients
 examples/               Synthetic demo dataset and suggested prompts
-docs/                   AI capabilities, security, gateway, evaluation and demo guides
+docs/                   AI capabilities, security, gateway, evaluation, demo and architecture guides
 scripts/                Development, combined runtime and evaluation launchers
 tests/                  Unit, integration and security regression tests
 infrastructure/         PostgreSQL initialization and supporting configuration
@@ -389,6 +389,7 @@ infrastructure/         PostgreSQL initialization and supporting configuration
 - [Implementation notes](docs/IMPLEMENTATION_NOTES.md)
 - [Final acceptance checklist](docs/FINAL_ACCEPTANCE_CHECKLIST.md)
 - [Single-command API and worker runtime](docs/SINGLE_COMMAND_RUNTIME.md)
+- [Architecture diagrams and implementation notes](docs/architecture/README.md)
 
 ## Troubleshooting
 
